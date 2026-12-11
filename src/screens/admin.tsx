@@ -1,0 +1,217 @@
+import React, { useState } from 'react';
+import { DEFAULT_FOCUS, FRAME_NAMES, HAT_ANSWERS, HOUSE, HouseId, LABELS, Post, Prof, SIL_NAMES, Status } from '../data';
+import { shrinkImage, State } from '../store';
+import { Avatar, ProfFrame } from '../ui/avatar';
+
+type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar';
+const ST: Record<Status, string> = { pendiente: 'Pendiente', confirmado: 'Confirmado', rechazado: 'No asistirá' };
+const HOUSE_BY_NAME: Record<string, HouseId> = { gryffindor: 'gryffindor', slytherin: 'slytherin', ravenclaw: 'ravenclaw', hufflepuff: 'hufflepuff' };
+const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+
+export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => State) => void; onExit: () => void }) {
+  const [ok, setOk] = useState(false);
+  const [pw, setPw] = useState('');
+  const [bad, setBad] = useState(false);
+  const [tab, setTab] = useState<T>('perfiles');
+  const [del, setDel] = useState<string>();
+  const [open, setOpen] = useState<string>();
+  const upd = (id: string, p: Partial<Prof>) => set(st => ({ ...st, profs: st.profs.map(x => (x.id === id ? { ...x, ...p } : x)) }));
+
+  if (!ok)
+    return (
+      <main className="admin login">
+        <h1>Administración</h1>
+        <p>Acceso restringido a la administradora del Claustro.</p>
+        <form onSubmit={e => { e.preventDefault(); if (pw.trim().toLowerCase() === 'claustro') setOk(true); else setBad(true); }}>
+          <label>Contraseña<input type="password" value={pw} onChange={e => { setPw(e.target.value); setBad(false); }} autoComplete="current-password" /></label>
+          {bad && <p className="error" role="alert">Contraseña incorrecta.</p>}
+          <button className="abtn primary">Entrar</button>
+        </form>
+        <p className="proto-note">Prototipo: la contraseña de prueba es <strong>claustro</strong>. En la versión real se usará el inicio de sesión de Supabase.</p>
+        <button className="abtn" onClick={onExit}>Volver a la experiencia</button>
+      </main>
+    );
+
+  const c = (st: Status) => s.profs.filter(p => p.status === st).length;
+  const dupLabels = LABELS.filter(l => s.profs.filter(p => p.label === l).length > 1);
+  return (
+    <main className="admin">
+      <header className="a-head">
+        <h1>Administración del Claustro</h1>
+        <button className="abtn" onClick={onExit}>Salir</button>
+      </header>
+      <div className="a-stats">
+        <div><b>{c('confirmado')}</b><span>confirmados</span></div>
+        <div><b>{c('pendiente')}</b><span>pendientes</span></div>
+        <div><b>{c('rechazado')}</b><span>no asistirán</span></div>
+        <div><b>{s.profs.filter(p => p.photo).length}/{s.profs.filter(p => p.portrait).length}</b><span>selfies / cromos</span></div>
+      </div>
+      <nav className="a-tabs">
+        {([['perfiles', 'Profesores'], ['fotos', 'Selfies y cromos'], ['carga', 'Carga rápida'], ['diario', 'Diario'], ['exportar', 'Exportar']] as [T, string][]).map(([t, l]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{l}</button>)}
+      </nav>
+      {dupLabels.length > 0 && <p className="error left" role="alert">Hay etiquetas repetidas: {dupLabels.join(', ')}. Cada profesor debería tener una cátedra distinta.</p>}
+
+      {tab === 'perfiles' && (
+        <section className="a-list">
+          {s.profs.map(p => (
+            <div key={p.id} className="a-card">
+              <button className="a-sum" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? undefined : p.id)}>
+                <Avatar p={p} size={48} />
+                <span className="grow"><strong>{p.name}</strong><small>{p.label} · {HOUSE[p.house].name}</small></span>
+                <span className={'st ' + p.status}>{ST[p.status]}</span>
+              </button>
+              {open === p.id && (
+                <div className="a-edit">
+                  <label>Nombre real<input value={p.name} onChange={e => upd(p.id, { name: e.target.value })} /></label>
+                  <div className="a-2">
+                    <label>Etiqueta mágica<select value={p.label} onChange={e => upd(p.id, { label: e.target.value })}>{LABELS.map(l => <option key={l}>{l}</option>)}</select></label>
+                    <label>Casa (asignación manual)<select value={p.house} onChange={e => upd(p.id, { house: e.target.value as HouseId })}>{Object.values(HOUSE).map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
+                    <label>Estado de asistencia<select value={p.status} onChange={e => upd(p.id, { status: e.target.value as Status })}>{(Object.keys(ST) as Status[]).map(k => <option key={k} value={k}>{ST[k]}</option>)}</select></label>
+                    <label>Imagen de perfil<select value={p.avatar === 'cromo' && p.portrait ? 'cromo' : 'selfie'} onChange={e => upd(p.id, { avatar: e.target.value as 'selfie' | 'cromo' })}>
+                      <option value="selfie">Selfie original</option>
+                      <option value="cromo" disabled={!p.portrait}>Cromo mágico{p.portrait ? '' : ' (sin cargar)'}</option>
+                    </select></label>
+                    <label>Silueta<select value={p.silhouette} onChange={e => upd(p.id, { silhouette: +e.target.value })}>{SIL_NAMES.map((n, i) => <option key={i} value={i}>{n}</option>)}</select></label>
+                    <label>Marco<select value={p.frame} onChange={e => upd(p.id, { frame: +e.target.value })}>{FRAME_NAMES.map((n, i) => <option key={i} value={i}>{n}</option>)}</select></label>
+                  </div>
+                  <dl className="a-dl">
+                    <div><dt>Respuesta al Sombrero</dt><dd>{p.hatAnswer !== undefined ? HAT_ANSWERS[p.hatAnswer] : 'Sin respuesta'}</dd></div>
+                    <div><dt>Casa revelada al invitado</dt><dd>{p.houseRevealed ? 'Sí' : 'No'}</dd></div>
+                    <div><dt>Enlace NFC personal</dt><dd><code>claustromagico.vercel.app/?c={p.code}</code></dd></div>
+                  </dl>
+                  <button className="abtn small" onClick={() => upd(p.id, { status: 'pendiente', houseRevealed: false, hatAnswer: undefined })}>Reiniciar registro</button>
+                </div>
+              )}
+            </div>
+          ))}
+          <p className="proto-note">La casa la asignás vos: la respuesta del Sombrero se guarda como dato, pero nunca cambia la casa.</p>
+        </section>
+      )}
+
+      {tab === 'fotos' && (
+        <section className="a-list">
+          {s.profs.map(p => {
+            const f = p.cromoFocus || DEFAULT_FOCUS;
+            return (
+              <div key={p.id} className="a-card">
+                <div className="a-sum static"><Avatar p={p} size={44} /><span className="grow"><strong>{p.name}</strong><small>Usa: {p.avatar === 'cromo' && p.portrait ? 'cromo mágico' : p.photo ? 'selfie' : 'silueta'}</small></span></div>
+                <div className="a-media">
+                  <figure>
+                    <span className="a-ph">{p.photo ? <img src={p.photo} alt={`Selfie original de ${p.name}`} /> : <span className="none">Sin selfie</span>}</span>
+                    <figcaption>Selfie original</figcaption>
+                    <button className="abtn small" disabled title="Disponible al conectar Supabase">Descargar</button>
+                  </figure>
+                  <figure>
+                    <span className="a-ph card">{p.portrait ? <img src={p.portrait} alt={`Cromo de ${p.name}`} /> : <span className="none">Sin cromo</span>}</span>
+                    <figcaption>Cromo mágico</figcaption>
+                    <label className="abtn small file">{p.portrait ? 'Reemplazar' : 'Cargar cromo'}
+                      <input type="file" accept="image/*" hidden onChange={async e => { const fl = e.target.files?.[0]; e.target.value = ''; if (fl) upd(p.id, { portrait: await shrinkImage(fl, 900), cromoFocus: p.cromoFocus || DEFAULT_FOCUS }); }} />
+                    </label>
+                    {p.portrait && <button className="abtn small danger" onClick={() => upd(p.id, { portrait: undefined, avatar: 'selfie' })}>Quitar cromo</button>}
+                  </figure>
+                </div>
+                {p.portrait && (
+                  <div className="a-focus">
+                    <p><strong>Encuadre del cromo como avatar</strong> (para que el rostro quede centrado en los círculos y marcos)</p>
+                    <div className="a-focus-row">
+                      <Avatar p={{ ...p, avatar: 'cromo' }} size={72} />
+                      <ProfFrame p={{ ...p, avatar: 'cromo' }} size="72px" />
+                      <div className="grow">
+                        <label>Horizontal<input type="range" min="0" max="100" value={f.x} onChange={e => upd(p.id, { cromoFocus: { ...f, x: +e.target.value } })} /></label>
+                        <label>Vertical<input type="range" min="0" max="100" value={f.y} onChange={e => upd(p.id, { cromoFocus: { ...f, y: +e.target.value } })} /></label>
+                        <label>Zoom<input type="range" min="1" max="3.5" step="0.1" value={f.z} onChange={e => upd(p.id, { cromoFocus: { ...f, z: +e.target.value } })} /></label>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <p className="proto-note">Prototipo: las imágenes quedan solo en este navegador. La descarga se habilita cuando las fotos estén en el almacenamiento privado de Supabase.</p>
+        </section>
+      )}
+
+      {tab === 'carga' && <BulkLoad s={s} set={set} />}
+
+      {tab === 'diario' && (
+        <section className="a-list">
+          {[...s.posts].sort((a, b) => b.t - a.t).map((post: Post) => (
+            <div key={post.id} className="a-card a-post">
+              {post.media[0] && post.media[0].type === 'image' && <img src={post.media[0].src} alt="" />}
+              <div className="grow">
+                <strong>{s.profs.find(p => p.id === post.by)?.name}</strong> <span className="muted">· {post.ago}</span>
+                <p>{post.text}</p>
+                <span className="muted">{post.likes.length} me gusta · {post.comments.length} comentarios</span>
+              </div>
+              {del === post.id ? (
+                <div className="a-confirm">
+                  <span>¿Eliminar?</span>
+                  <button className="abtn small danger" onClick={() => { set(st => ({ ...st, posts: st.posts.filter(x => x.id !== post.id) })); setDel(undefined); }}>Sí, eliminar</button>
+                  <button className="abtn small" onClick={() => setDel(undefined)}>No</button>
+                </div>
+              ) : <button className="abtn small" onClick={() => setDel(post.id)}>Eliminar</button>}
+            </div>
+          ))}
+          <p className="proto-note">Solo la administradora puede eliminar publicaciones.</p>
+        </section>
+      )}
+
+      {tab === 'exportar' && (
+        <section className="a-list">
+          <div className="a-card">
+            <h2>Exportar recuerdos</h2>
+            <p>Descargar todas las selfies, los cromos y las fotos del Diario en un archivo comprimido.</p>
+            <button className="abtn primary" disabled>Exportar fotografías</button>
+            <button className="abtn" disabled>Exportar confirmaciones (CSV)</button>
+            <p className="proto-note">Se habilita cuando conectemos Supabase. En este prototipo no hay archivos en un servidor.</p>
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}
+
+/* Carga rápida: pegar los nombres y casas reales sin tocar el código. Una línea por cátedra. */
+function BulkLoad({ s, set }: { s: State; set: (f: (s: State) => State) => void }) {
+  const current = LABELS.map(l => { const p = s.profs.find(x => x.label === l); return `${l} | ${p?.name ?? ''} | ${p ? HOUSE[p.house].name : ''}`; }).join('\n');
+  const [txt, setTxt] = useState(current);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string }>();
+  const apply = () => {
+    const lines = txt.split('\n').map(l => l.trim()).filter(Boolean);
+    const errs: string[] = [];
+    const rows: { label: string; name: string; house: HouseId }[] = [];
+    lines.forEach((ln, i) => {
+      const [lab, name, house] = ln.split('|').map(x => (x || '').trim());
+      const label = LABELS.find(l => norm(l) === norm(lab));
+      const h = HOUSE_BY_NAME[norm(house || '')];
+      if (!label) errs.push(`Línea ${i + 1}: etiqueta desconocida «${lab}».`);
+      else if (!name) errs.push(`Línea ${i + 1}: falta el nombre.`);
+      else if (!h) errs.push(`Línea ${i + 1}: la casa debe ser Gryffindor, Slytherin, Ravenclaw o Hufflepuff.`);
+      else rows.push({ label, name, house: h });
+    });
+    if (new Set(rows.map(r => r.label)).size !== rows.length) errs.push('Hay etiquetas repetidas.');
+    if (errs.length) return setMsg({ ok: false, t: errs.join(' ') });
+    set(st => ({ ...st, profs: st.profs.map(p => { const r = rows.find(x => x.label === p.label); return r ? { ...p, name: r.name, house: r.house } : p; }) }));
+    setMsg({ ok: true, t: `Listo: ${rows.length} profesores actualizados en este navegador.` });
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(JSON.stringify(s.profs.map(({ id, name, label, house, code, status }) => ({ id, name, label, house, code, status })), null, 2)); setMsg({ ok: true, t: 'Datos copiados al portapapeles.' }); }
+    catch { setMsg({ ok: false, t: 'El navegador no permitió copiar.' }); }
+  };
+  return (
+    <section className="a-list">
+      <div className="a-card">
+        <h2>Cargar nombres y casas reales</h2>
+        <p>Una línea por cátedra, con el formato <code>Etiqueta | Nombre | Casa</code>. Las etiquetas son las nueve oficiales y no cambian.</p>
+        <textarea className="a-bulk" value={txt} onChange={e => { setTxt(e.target.value); setMsg(undefined); }} rows={10} spellCheck={false} aria-label="Datos de los profesores" />
+        {msg && <p className={msg.ok ? 'ok-msg' : 'error left'} role="status">{msg.t}</p>}
+        <div className="a-confirm">
+          <button className="abtn primary" onClick={apply}>Aplicar</button>
+          <button className="abtn" onClick={() => { setTxt(current); setMsg(undefined); }}>Restablecer</button>
+          <button className="abtn" onClick={copy}>Copiar datos (JSON)</button>
+        </div>
+        <p className="proto-note">Con Supabase, esta misma carga se guardará en la tabla de profesores para todos los invitados.</p>
+      </div>
+    </section>
+  );
+}
