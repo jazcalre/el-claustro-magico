@@ -74,7 +74,7 @@ export default function App() {
     <>
       <SvgDefs />
       <div key={admin ? 'admin' : s.stage} className="stage-fade">{view}</div>
-      {!admin && <ProtoPanel s={s} set={set} onAdmin={openAdmin} />}
+      {!admin && __APP_ENV__ !== 'production' && <ProtoPanel s={s} set={set} onAdmin={openAdmin} />}
       {__APP_ENV__ === 'preview' && <div className="env-badge" aria-hidden="true">Versión de prueba</div>}
     </>
   );
