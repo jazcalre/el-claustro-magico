@@ -1,3 +1,4 @@
+import { REMOTE } from '../remote';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Prof } from '../data';
 import { Flourish, Seal, Trail } from '../ui/art';
@@ -81,7 +82,7 @@ export function Gallery({ profs, me, onOpen, onBack }: { profs: Prof[]; me?: str
           );
         })}
       </div>
-      <p className="proto-note center">Nombres de ejemplo. Se editan desde el panel de administración.</p>
+      {!REMOTE && <p className="proto-note center">Nombres de ejemplo. Se editan desde el panel de administración.</p>}
       {toast && <div className="toast" role="status">{toast}</div>}
       {p && (
         <div className="dossier" role="dialog" aria-label={`Expediente de ${p.name}`} key={p.id}>
@@ -100,7 +101,7 @@ export function Gallery({ profs, me, onOpen, onBack }: { profs: Prof[]; me?: str
             </dl>
             <button className="btn primary" onClick={() => onOpen(p.id)}>Abrir mi nombramiento</button>
             <button className="btn ghost" onClick={() => setSel(undefined)}>No soy yo</button>
-            <p className="proto-note">En la versión real, tu enlace NFC personal confirma que este retrato es tuyo y nadie más puede responder por vos.</p>
+            <p className="proto-note">{REMOTE ? 'Solo tu enlace personal (el de tu tarjeta) puede abrir tu nombramiento: nadie más puede responder por vos.' : 'En la versión real, tu enlace NFC personal confirma que este retrato es tuyo y nadie más puede responder por vos.'}</p>
           </div>
         </div>
       )}
@@ -163,7 +164,7 @@ export function Declined({ p, onUndo }: { p: Prof; onUndo: () => void }) {
         <p className="l-body">El Claustro guardará tu silla vacía, tu cátedra en suspenso y, con algo de suerte, una porción de torta.</p>
         <p className="l-body">Si las estrellas se reacomodan, todavía podés cambiar de opinión.</p>
         <button className="btn ghost" onClick={onUndo}>Cambié de opinión</button>
-        <p className="proto-note">Prototipo: la respuesta queda guardada solo en este navegador. Todavía no se envía a la administración.</p>
+        {!REMOTE && <p className="proto-note">Prototipo: la respuesta queda guardada solo en este navegador. Todavía no se envía a la administración.</p>}
         <p className="l-sign">Que la magia te acompañe</p>
       </article>
     </main>

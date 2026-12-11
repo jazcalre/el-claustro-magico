@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { adminFetch, adminSignIn, adminSignOut, isAdmin, mergeProfs, queueAdminUpdate, REMOTE } from '../remote';
 import { DEFAULT_FOCUS, FRAME_NAMES, HAT_ANSWERS, HOUSE, HouseId, LABELS, Post, Prof, SIL_NAMES, Status } from '../data';
 import { shrinkImage, State } from '../store';
 import { Avatar, ProfFrame } from '../ui/avatar';
@@ -15,19 +16,49 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
   const [tab, setTab] = useState<T>('perfiles');
   const [del, setDel] = useState<string>();
   const [open, setOpen] = useState<string>();
-  const upd = (id: string, p: Partial<Prof>) => set(st => ({ ...st, profs: st.profs.map(x => (x.id === id ? { ...x, ...p } : x)) }));
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(REMOTE);
+  const [save, setSave] = useState<{ ok: boolean; t: string }>();
+  const upd = (id: string, p: Partial<Prof>) => {
+    set(st => ({ ...st, profs: st.profs.map(x => (x.id === id ? { ...x, ...p } : x)) }));
+    if (REMOTE) { setSave({ ok: true, t: 'Guardando…' }); queueAdminUpdate(id, p, err => setSave(err ? { ok: false, t: err } : { ok: true, t: 'Cambios guardados en el Claustro.' })); }
+  };
+  const load = async () => {
+    try { const rows = await adminFetch(); set(st => ({ ...st, profs: mergeProfs(st.profs, rows) })); setOk(true); }
+    catch (e: any) { setBad(true); setSave({ ok: false, t: e.message }); }
+  };
+  useEffect(() => { if (REMOTE) isAdmin().then(a => (a ? load() : undefined)).finally(() => setBusy(false)); }, []);
+  const login = async () => {
+    setBusy(true); setBad(false);
+    try { await adminSignIn(email.trim(), pw); await load(); }
+    catch (e: any) { setBad(true); setSave({ ok: false, t: e.message }); }
+    finally { setBusy(false); }
+  };
+  const link = (code: string) => `${location.origin}/?c=${code}`;
+  const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); setSave({ ok: true, t: 'Enlace copiado.' }); } catch { setSave({ ok: false, t: 'El navegador no permitió copiar.' }); } };
 
   if (!ok)
     return (
       <main className="admin login">
         <h1>Administración</h1>
         <p>Acceso restringido a la administradora del Claustro.</p>
-        <form onSubmit={e => { e.preventDefault(); if (pw.trim().toLowerCase() === 'claustro') setOk(true); else setBad(true); }}>
-          <label>Contraseña<input type="password" value={pw} onChange={e => { setPw(e.target.value); setBad(false); }} autoComplete="current-password" /></label>
-          {bad && <p className="error" role="alert">Contraseña incorrecta.</p>}
-          <button className="abtn primary">Entrar</button>
-        </form>
-        <p className="proto-note">Prototipo: la contraseña de prueba es <strong>claustro</strong>. En la versión real se usará el inicio de sesión de Supabase.</p>
+        {REMOTE ? (
+          <form onSubmit={e => { e.preventDefault(); login(); }}>
+            <label>Email<input type="email" value={email} onChange={e => { setEmail(e.target.value); setBad(false); }} autoComplete="username" required /></label>
+            <label>Contraseña<input type="password" value={pw} onChange={e => { setPw(e.target.value); setBad(false); }} autoComplete="current-password" required /></label>
+            {bad && <p className="error" role="alert">{save?.t || 'No se pudo entrar.'}</p>}
+            <button className="abtn primary" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+          </form>
+        ) : (
+          <>
+            <form onSubmit={e => { e.preventDefault(); if (pw.trim().toLowerCase() === 'claustro') setOk(true); else setBad(true); }}>
+              <label>Contraseña<input type="password" value={pw} onChange={e => { setPw(e.target.value); setBad(false); }} autoComplete="current-password" /></label>
+              {bad && <p className="error" role="alert">Contraseña incorrecta.</p>}
+              <button className="abtn primary">Entrar</button>
+            </form>
+            <p className="proto-note">Prototipo: la contraseña de prueba es <strong>claustro</strong>. En la versión real se usará el inicio de sesión de Supabase.</p>
+          </>
+        )}
         <button className="abtn" onClick={onExit}>Volver a la experiencia</button>
       </main>
     );
@@ -38,8 +69,12 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
     <main className="admin">
       <header className="a-head">
         <h1>Administración del Claustro</h1>
-        <button className="abtn" onClick={onExit}>Salir</button>
+        <span className="a-head-btns">
+          {REMOTE && <button className="abtn" onClick={async () => { await adminSignOut(); setOk(false); setPw(''); }}>Cerrar sesión</button>}
+          <button className="abtn" onClick={onExit}>Salir</button>
+        </span>
       </header>
+      {save && <p className={save.ok ? 'ok-msg' : 'error left'} role="status">{save.t}</p>}
       <div className="a-stats">
         <div><b>{c('confirmado')}</b><span>confirmados</span></div>
         <div><b>{c('pendiente')}</b><span>pendientes</span></div>
@@ -57,7 +92,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
             <div key={p.id} className="a-card">
               <button className="a-sum" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? undefined : p.id)}>
                 <Avatar p={p} size={48} />
-                <span className="grow"><strong>{p.name}</strong><small>{p.label} · {HOUSE[p.house].name}</small></span>
+                <span className="grow"><strong>{p.name}</strong><small>{p.label} · {p.houseUnset ? 'Casa sin asignar' : HOUSE[p.house].name}</small></span>
                 <span className={'st ' + p.status}>{ST[p.status]}</span>
               </button>
               {open === p.id && (
@@ -65,7 +100,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
                   <label>Nombre real<input value={p.name} onChange={e => upd(p.id, { name: e.target.value })} /></label>
                   <div className="a-2">
                     <label>Etiqueta mágica<select value={p.label} onChange={e => upd(p.id, { label: e.target.value })}>{LABELS.map(l => <option key={l}>{l}</option>)}</select></label>
-                    <label>Casa (asignación manual)<select value={p.house} onChange={e => upd(p.id, { house: e.target.value as HouseId })}>{Object.values(HOUSE).map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
+                    <label>Casa (asignación manual)<select value={p.houseUnset ? '' : p.house} onChange={e => upd(p.id, { house: e.target.value as HouseId, houseUnset: false })}>{p.houseUnset && <option value="" disabled>Sin asignar</option>}{Object.values(HOUSE).map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
                     <label>Estado de asistencia<select value={p.status} onChange={e => upd(p.id, { status: e.target.value as Status })}>{(Object.keys(ST) as Status[]).map(k => <option key={k} value={k}>{ST[k]}</option>)}</select></label>
                     <label>Imagen de perfil<select value={p.avatar === 'cromo' && p.portrait ? 'cromo' : 'selfie'} onChange={e => upd(p.id, { avatar: e.target.value as 'selfie' | 'cromo' })}>
                       <option value="selfie">Selfie original</option>
@@ -77,13 +112,14 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
                   <dl className="a-dl">
                     <div><dt>Respuesta al Sombrero</dt><dd>{p.hatAnswer !== undefined ? HAT_ANSWERS[p.hatAnswer] : 'Sin respuesta'}</dd></div>
                     <div><dt>Casa revelada al invitado</dt><dd>{p.houseRevealed ? 'Sí' : 'No'}</dd></div>
-                    <div><dt>Enlace NFC personal</dt><dd><code>claustromagico.vercel.app/?c={p.code}</code></dd></div>
+                    <div><dt>Enlace NFC personal</dt><dd>{REMOTE ? <><code className="a-link">{link(p.code)}</code> <button className="abtn small" onClick={() => copy(link(p.code))}>Copiar</button></> : <code>claustromagico.vercel.app/?c={p.code}</code>}</dd></div>
                   </dl>
-                  <button className="abtn small" onClick={() => upd(p.id, { status: 'pendiente', houseRevealed: false, hatAnswer: undefined })}>Reiniciar registro</button>
+                  <button className="abtn small" onClick={() => upd(p.id, { status: 'pendiente', houseRevealed: false, hatAnswer: undefined, confirmedAt: undefined })}>Reiniciar registro</button>
                 </div>
               )}
             </div>
           ))}
+          {REMOTE && <p className="proto-note">Cada enlace personal es secreto: quien lo tenga puede responder por esa persona. Compartilo solo con su dueño (o grabalo en su tarjeta NFC).</p>}
           <p className="proto-note">La casa la asignás vos: la respuesta del Sombrero se guarda como dato, pero nunca cambia la casa.</p>
         </section>
       )}
@@ -131,7 +167,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
         </section>
       )}
 
-      {tab === 'carga' && <BulkLoad s={s} set={set} />}
+      {tab === 'carga' && <BulkLoad s={s} upd={upd} />}
 
       {tab === 'diario' && (
         <section className="a-list">
@@ -172,8 +208,8 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
 }
 
 /* Carga rápida: pegar los nombres y casas reales sin tocar el código. Una línea por cátedra. */
-function BulkLoad({ s, set }: { s: State; set: (f: (s: State) => State) => void }) {
-  const current = LABELS.map(l => { const p = s.profs.find(x => x.label === l); return `${l} | ${p?.name ?? ''} | ${p ? HOUSE[p.house].name : ''}`; }).join('\n');
+function BulkLoad({ s, upd }: { s: State; upd: (id: string, p: Partial<Prof>) => void }) {
+  const current = LABELS.map(l => { const p = s.profs.find(x => x.label === l); return `${l} | ${p?.name ?? ''} | ${p && !p.houseUnset ? HOUSE[p.house].name : ''}`; }).join('\n');
   const [txt, setTxt] = useState(current);
   const [msg, setMsg] = useState<{ ok: boolean; t: string }>();
   const apply = () => {
@@ -191,8 +227,8 @@ function BulkLoad({ s, set }: { s: State; set: (f: (s: State) => State) => void 
     });
     if (new Set(rows.map(r => r.label)).size !== rows.length) errs.push('Hay etiquetas repetidas.');
     if (errs.length) return setMsg({ ok: false, t: errs.join(' ') });
-    set(st => ({ ...st, profs: st.profs.map(p => { const r = rows.find(x => x.label === p.label); return r ? { ...p, name: r.name, house: r.house } : p; }) }));
-    setMsg({ ok: true, t: `Listo: ${rows.length} profesores actualizados en este navegador.` });
+    s.profs.forEach(p => { const r = rows.find(x => x.label === p.label); if (r) upd(p.id, { name: r.name, house: r.house, houseUnset: false }); });
+    setMsg({ ok: true, t: REMOTE ? `Listo: ${rows.length} profesores enviados al Claustro.` : `Listo: ${rows.length} profesores actualizados en este navegador.` });
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(JSON.stringify(s.profs.map(({ id, name, label, house, code, status }) => ({ id, name, label, house, code, status })), null, 2)); setMsg({ ok: true, t: 'Datos copiados al portapapeles.' }); }
@@ -210,7 +246,7 @@ function BulkLoad({ s, set }: { s: State; set: (f: (s: State) => State) => void 
           <button className="abtn" onClick={() => { setTxt(current); setMsg(undefined); }}>Restablecer</button>
           <button className="abtn" onClick={copy}>Copiar datos (JSON)</button>
         </div>
-        <p className="proto-note">Con Supabase, esta misma carga se guardará en la tabla de profesores para todos los invitados.</p>
+        {!REMOTE && <p className="proto-note">Con Supabase, esta misma carga se guardará en la tabla de profesores para todos los invitados.</p>}
       </div>
     </section>
   );

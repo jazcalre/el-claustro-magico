@@ -528,3 +528,5 @@ p{margin:0}
 @media(max-width:520px){.a-2{grid-template-columns:1fr}}
 
 .env-badge{position:fixed;left:8px;top:calc(var(--sat) + 8px);z-index:46;background:#1f5b8a;color:#fff;font:600 12.5px var(--modern);padding:5px 10px;border-radius:14px;pointer-events:none;opacity:.9}
+.a-head-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.a-link{word-break:break-all;font-size:13px}

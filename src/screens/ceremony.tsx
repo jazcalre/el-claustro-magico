@@ -5,16 +5,21 @@ import { Crest, Flourish, Frame, HatArt, Seal, Silhouette } from '../ui/art';
 
 type Phase = 'ask' | 'think' | 'reveal';
 
-export function Sorting({ p, reduce, onAnswer, onContinue }: { p: Prof; reduce: boolean; onAnswer: (i: number) => void; onContinue: () => void }) {
+export function Sorting({ p, reduce, onAnswer, onContinue }: { p: Prof; reduce: boolean; onAnswer: (i: number) => Promise<boolean> | void; onContinue: () => void }) {
   const [phase, setPhase] = useState<Phase>(p.houseRevealed ? 'reveal' : 'ask');
   const [line, setLine] = useState(0);
   const [pick, setPick] = useState<number | undefined>(p.hatAnswer);
+  const [ready, setReady] = useState(true);   // la casa ya llegó de la base
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const choose = (i: number) => {
     setPick(i);
-    onAnswer(i);
+    setReady(false);
+    Promise.resolve(onAnswer(i)).then(ok => {
+      if (ok === false) { timers.current.forEach(clearTimeout); timers.current = []; setPick(undefined); setPhase('ask'); }
+      setReady(true);
+    });
     setPhase('think');
     const step = reduce ? 500 : 1300;
     HAT_LINES.forEach((_, k) => timers.current.push(window.setTimeout(() => setLine(k), step * k)));
@@ -22,7 +27,7 @@ export function Sorting({ p, reduce, onAnswer, onContinue }: { p: Prof; reduce: 
   };
   const h = HOUSE[p.house];
 
-  if (phase === 'reveal') {
+  if (phase === 'reveal' && ready) {
     return (
       <main className="reveal" style={{ ['--hp' as any]: h.primary, ['--hs' as any]: h.secondary, ['--hi' as any]: h.ink }}>
         <div className="rv-wash" aria-hidden="true" />
@@ -39,9 +44,9 @@ export function Sorting({ p, reduce, onAnswer, onContinue }: { p: Prof; reduce: 
   }
 
   return (
-    <main className={'sorting' + (phase === 'think' ? ' thinking' : '')}>
+    <main className={'sorting' + (phase !== 'ask' ? ' thinking' : '')}>
       <div className="candles" aria-hidden="true"><i /><i /><i /></div>
-      <div className="hat-wrap"><HatArt talking={phase === 'think'} /></div>
+      <div className="hat-wrap"><HatArt talking={phase !== 'ask'} /></div>
       {phase === 'ask' ? (
         <section className="hat-ask">
           <p className="hat-k">El Sombrero Seleccionador</p>

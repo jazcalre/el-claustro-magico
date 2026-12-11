@@ -1,0 +1,143 @@
+// Conexión con Supabase (Etapa 2). Si faltan las variables de entorno, la app sigue
+// funcionando como prototipo local, igual que antes.
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import type { HouseId, Prof, Status } from './data';
+
+const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const KEY_ = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+
+export const sb: SupabaseClient | null = URL_ && KEY_ ? createClient(URL_, KEY_) : null;
+export const REMOTE = !!sb;
+
+/* ── Código personal del invitado (llega en el enlace ?c=… o en el NFC) ── */
+const CODE_KEY = 'claustro-codigo';
+export function takeCodeFromUrl(): string | undefined {
+  try {
+    const u = new URL(location.href);
+    const c = u.searchParams.get('c');
+    if (c) {
+      localStorage.setItem(CODE_KEY, c.trim());
+      u.searchParams.delete('c');
+      history.replaceState(null, '', u.pathname + u.search + u.hash);
+    }
+    return localStorage.getItem(CODE_KEY) || undefined;
+  } catch { return undefined; }
+}
+export const forgetCode = () => { try { localStorage.removeItem(CODE_KEY); } catch { } };
+
+/* ── Filas de la base → campos del perfil ── */
+interface Row {
+  id: string; slot: number; label: string; name: string; status: Status; silhouette: number; frame: number;
+  house: HouseId | null; house_revealed: boolean; confirmed_at: string | null; hat_answer?: number | null; codigo?: string;
+}
+export function rowToProf(r: Row): Partial<Prof> & { id: string } {
+  const p: Partial<Prof> & { id: string } = {
+    id: r.id, slot: r.slot, label: r.label, name: r.name, status: r.status, silhouette: r.silhouette, frame: r.frame,
+    houseRevealed: r.house_revealed, confirmedAt: r.confirmed_at ? Date.parse(r.confirmed_at) : undefined,
+  };
+  if (r.codigo !== undefined) p.houseUnset = !r.house;   // solo la administradora sabe si falta asignar
+  if (r.house) p.house = r.house;
+  if (r.hat_answer !== undefined) p.hatAnswer = r.hat_answer ?? undefined;
+  if (r.codigo) p.code = r.codigo;
+  return p;
+}
+
+/** Combina los datos de la base con los locales. Selfies, cromos y avatar siguen en el navegador hasta la Etapa 4. */
+export function mergeProfs(local: Prof[], rows: (Partial<Prof> & { id: string })[]): Prof[] {
+  return rows
+    .map(r => {
+      const l = local.find(x => x.id === r.id);
+      const base: Prof = l || { id: r.id, name: '', label: '', house: 'gryffindor', status: 'pendiente', silhouette: 0, frame: 0, slot: 0, code: '' };
+      return { ...base, ...r } as Prof;
+    })
+    .sort((a, b) => a.slot - b.slot);
+}
+
+const msg = (e: unknown): string => {
+  const t = String((e as any)?.message || e || '');
+  if (t.includes('codigo_invalido')) return 'Tu enlace personal no es válido. Pedile uno nuevo a la organización.';
+  if (t.includes('casa_sin_asignar')) return 'El Sombrero todavía no recibió tu casa. Avisale a la organización y probá en un rato.';
+  if (t.includes('ceremonia_hecha')) return 'Tu casa ya fue revelada: la asistencia ya no se puede cambiar desde acá.';
+  if (t.includes('sin_confirmar')) return 'Primero tenés que aceptar tu nombramiento.';
+  if (/fetch|network|Failed/i.test(t)) return 'Sin conexión con el Claustro. Revisá internet y probá de nuevo.';
+  return 'Algo falló al guardar. Probá de nuevo en un momento.';
+};
+export class RemoteError extends Error { constructor(e: unknown) { super(msg(e)); } }
+
+/* ── Invitados ── */
+export async function fetchPublic() {
+  const { data, error } = await sb!.rpc('profes_publicos');
+  if (error) throw new RemoteError(error);
+  return (data as Row[]).map(rowToProf);
+}
+export async function fetchMine(code: string) {
+  const { data, error } = await sb!.rpc('mi_perfil', { p_codigo: code });
+  if (error) throw new RemoteError(error);
+  const r = (data as Row[])[0];
+  return r ? rowToProf(r) : undefined;
+}
+export async function setAttendance(code: string, estado: Status) {
+  const { error } = await sb!.rpc('confirmar_asistencia', { p_codigo: code, p_estado: estado });
+  if (error) throw new RemoteError(error);
+}
+export async function answerHat(code: string, answer: number): Promise<HouseId> {
+  const { data, error } = await sb!.rpc('responder_sombrero', { p_codigo: code, p_respuesta: answer });
+  if (error) throw new RemoteError(error);
+  return data as HouseId;
+}
+
+/* ── Administración ── */
+export async function adminSignIn(email: string, password: string) {
+  const { error } = await sb!.auth.signInWithPassword({ email, password });
+  if (error) throw new Error('Email o contraseña incorrectos.');
+  if (!(await isAdmin())) { await sb!.auth.signOut(); throw new Error('Esta cuenta no tiene permisos de administración.'); }
+}
+export async function isAdmin(): Promise<boolean> {
+  const { data: s } = await sb!.auth.getSession();
+  if (!s.session) return false;
+  const { data, error } = await sb!.rpc('es_admin');
+  return !error && data === true;
+}
+export const adminSignOut = () => sb!.auth.signOut();
+
+export async function adminFetch() {
+  const { data, error } = await sb!.from('profesores')
+    .select('id,slot,label,name,status,silhouette,frame,house,house_revealed,confirmed_at,hat_answer,codigo').order('slot');
+  if (error) throw new RemoteError(error);
+  return (data as Row[]).map(rowToProf);
+}
+
+// Campos que viven en la base. El resto (fotos, cromos, avatar) sigue local por ahora.
+const COLS: Partial<Record<keyof Prof, string>> = {
+  name: 'name', label: 'label', house: 'house', status: 'status', silhouette: 'silhouette', frame: 'frame',
+  hatAnswer: 'hat_answer', houseRevealed: 'house_revealed', confirmedAt: 'confirmed_at',
+};
+export function toCols(p: Partial<Prof>) {
+  const out: Record<string, unknown> = {};
+  (Object.keys(p) as (keyof Prof)[]).forEach(k => {
+    const c = COLS[k]; if (!c) return;
+    let v: unknown = p[k];
+    if (k === 'confirmedAt') v = v ? new Date(v as number).toISOString() : null;
+    if (v === undefined) v = null;
+    out[c] = v;
+  });
+  return out;
+}
+
+// Agrupa los cambios (por ejemplo, al tipear un nombre) y los guarda cada ~0,7 s.
+const pending = new Map<string, Record<string, unknown>>();
+let timer: number | undefined;
+export function queueAdminUpdate(id: string, p: Partial<Prof>, onResult: (err?: string) => void) {
+  const cols = toCols(p);
+  if (!Object.keys(cols).length) return;
+  pending.set(id, { ...(pending.get(id) || {}), ...cols });
+  clearTimeout(timer);
+  timer = window.setTimeout(async () => {
+    const batch = [...pending.entries()]; pending.clear();
+    for (const [pid, c] of batch) {
+      const { error } = await sb!.from('profesores').update(c).eq('id', pid);
+      if (error) return onResult(new RemoteError(error).message);
+    }
+    onResult();
+  }, 700);
+}

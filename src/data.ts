@@ -20,6 +20,7 @@ export interface Prof {
   avatar?: AvatarChoice;     // qué imagen usa como perfil
   cromoFocus?: Focus;        // encuadre del cromo cuando se recorta como avatar
   houseRevealed?: boolean;
+  houseUnset?: boolean;      // en la base todavía no tiene casa asignada
   confirmedAt?: number;
 }
 

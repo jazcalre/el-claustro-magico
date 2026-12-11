@@ -32,3 +32,11 @@ npm run build:artifact  # un solo HTML para la vista previa en Claude → dist-a
 - `src/ui/` piezas visuales: marcos, siluetas, sombrero animado, mapa de Confluencia, avatares.
 - `src/assets/img/` siluetas, marcos y sombrero recortados de las láminas de referencia.
 - Silueta de Confluencia: geoBoundaries (CC BY 4.0).
+
+## Etapa 2: Supabase
+
+- `supabase/01-etapa2.sql`: tablas, seguridad (RLS) y funciones. Se pega en Supabase → SQL Editor.
+- Variables (ver `.env.example`): `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. Son públicas; la clave secreta no se usa nunca en la app.
+- Sin esas variables la app funciona como prototipo local (así se arma la vista previa de Claude).
+- Cada invitado entra con su enlace personal `/?c=CODIGO` (después irá grabado en el NFC). Sin código puede mirar la galería pero no responder por nadie.
+- Selfies, cromos y Diario siguen guardándose solo en el navegador hasta las Etapas 4 y 5.

@@ -1,12 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Accepted, Confirm, Declined, Gallery, Welcome } from './screens/onboarding';
 import { Done, PortraitStep, Sorting } from './screens/ceremony';
 import { BigMap, Diary, Home, Nav, Profile } from './screens/main';
 import { Admin } from './screens/admin';
 import { HomeIntro } from './screens/intro';
 import { ProtoPanel } from './screens/proto';
-import { updProf, useStore } from './store';
+import { Stage, State, updProf, useStore } from './store';
+import { Prof, Status } from './data';
+import { answerHat, fetchMine, fetchPublic, forgetCode, mergeProfs, REMOTE, setAttendance, takeCodeFromUrl } from './remote';
 import { SvgDefs } from './ui/art';
+
+// En qué pantalla debería estar un invitado según lo que dice la base.
+function stageFor(p: Prof, cur: Stage): Stage {
+  if (p.status === 'pendiente') return ['welcome', 'gallery', 'confirm'].includes(cur) ? cur : 'welcome';
+  if (p.status === 'rechazado') return 'declined';
+  if (!p.houseRevealed) return cur === 'confirm' ? cur : 'sorting';
+  return ['sorting', 'portrait', 'done', 'app'].includes(cur) ? cur : 'app';
+}
 
 const sysReduce = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
@@ -18,6 +28,49 @@ export default function App() {
   const reduce = s.reduce || sysReduce();
   const [intro, setIntro] = useState(() => s.stage === 'app' && s.tab === 'inicio' && location.hash !== '#admin');
   const [introShown, setIntroShown] = useState(intro);
+  const code = useRef(REMOTE ? takeCodeFromUrl() : undefined);
+  const [mine, setMine] = useState<string>();
+  const [notice, setNotice] = useState('');
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 5000); return () => clearTimeout(t); }, [notice]);
+
+  // Etapa 2: los datos compartidos vienen de Supabase.
+  useEffect(() => {
+    if (!REMOTE) return;
+    let alive = true, first = true;
+    const sync = async () => {
+      try {
+        const [pub, me] = await Promise.all([fetchPublic(), code.current ? fetchMine(code.current) : Promise.resolve(undefined)]);
+        if (!alive) return;
+        if (code.current && !me) { forgetCode(); code.current = undefined; setNotice('Tu enlace personal no es válido. Pedile uno nuevo a la organización.'); }
+        setMine(me?.id);
+        const rows = pub.map(r => (me && r.id === me.id ? { ...r, ...me } : r));
+        set(st => {
+          const profs = mergeProfs(st.profs, rows);
+          const mp = profs.find(p => p.id === me?.id);
+          const next: State = { ...st, profs, me: me?.id };
+          if (!mp) { if (st.stage !== 'welcome') next.stage = 'gallery'; }
+          else next.stage = stageFor(mp, st.me === mp.id ? st.stage : 'welcome');
+          return next;
+        });
+      } catch (e: any) { if (first) setNotice(e.message); }
+      first = false;
+    };
+    sync();
+    const iv = setInterval(sync, 60000);
+    const vis = () => { if (document.visibilityState === 'visible') sync(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { alive = false; clearInterval(iv); document.removeEventListener('visibilitychange', vis); };
+  }, []);
+
+  // Guarda la asistencia en la base; si falla, vuelve atrás y avisa.
+  const attend = (id: string, status: Status, prev: Partial<Prof>, after?: () => void) => {
+    if (!REMOTE) return;
+    setAttendance(code.current!, status).then(after, (e: Error) => { set(st => ({ ...updProf(st, id, prev), stage: 'confirm' })); setAccepted(false); setNotice(e.message); });
+  };
+  const openProf = (id: string) => {
+    if (REMOTE && id !== mine) return setNotice(mine ? 'Ese retrato es de otra persona. Solo podés abrir el tuyo.' : 'Para abrir tu nombramiento usá tu enlace personal (el de tu tarjeta).');
+    set(st => ({ ...st, me: id, stage: 'confirm' }));
+  };
 
   useEffect(() => {
     const f = () => setAdmin(location.hash === '#admin');
@@ -40,16 +93,20 @@ export default function App() {
   let view: React.ReactNode;
   if (admin) view = <Admin s={s} set={set} onExit={exitAdmin} />;
   else if (s.stage === 'welcome') view = <Welcome reduce={reduce} onNext={() => go('gallery')} />;
-  else if (s.stage === 'gallery' || !me) view = <Gallery profs={s.profs} me={s.me} onBack={() => go('welcome')} onOpen={id => set(st => ({ ...st, me: id, stage: 'confirm' }))} />;
+  else if (s.stage === 'gallery' || !me) view = <Gallery profs={s.profs} me={s.me} onBack={() => go('welcome')} onOpen={openProf} />;
   else if (s.stage === 'confirm')
     view = accepted
       ? <Accepted p={me} reduce={reduce} onDone={() => { setAccepted(false); go('sorting'); }} />
       : <Confirm p={me} onBack={() => go('gallery')}
-          onDecline={() => set(st => ({ ...updProf(st, me.id, { status: 'rechazado' }), stage: 'declined' }))}
-          onAccept={() => { set(st => updProf(st, me.id, { status: 'confirmado', confirmedAt: Date.now() })); setAccepted(true); }} />;
-  else if (s.stage === 'declined') view = <Declined p={me} onUndo={() => set(st => ({ ...updProf(st, me.id, { status: 'pendiente' }), stage: 'confirm' }))} />;
+          onDecline={() => { set(st => ({ ...updProf(st, me.id, { status: 'rechazado' }), stage: 'declined' })); attend(me.id, 'rechazado', { status: me.status }); }}
+          onAccept={() => { set(st => updProf(st, me.id, { status: 'confirmado', confirmedAt: Date.now() })); setAccepted(true); attend(me.id, 'confirmado', { status: me.status, confirmedAt: me.confirmedAt }); }} />;
+  else if (s.stage === 'declined') view = <Declined p={me} onUndo={() => { set(st => ({ ...updProf(st, me.id, { status: 'pendiente' }), stage: 'confirm' })); attend(me.id, 'pendiente', { status: me.status }); }} />;
   else if (s.stage === 'sorting')
-    view = <Sorting p={me} reduce={reduce} onAnswer={i => set(st => updProf(st, me.id, { hatAnswer: i }))}
+    view = <Sorting p={me} reduce={reduce} onAnswer={async i => {
+      if (!REMOTE) { set(st => updProf(st, me.id, { hatAnswer: i })); return true; }
+      try { const house = await answerHat(code.current!, i); set(st => updProf(st, me.id, { hatAnswer: i, house, houseRevealed: true, houseUnset: false })); return true; }
+      catch (e: any) { setNotice(e.message); return false; }
+    }}
       onContinue={() => set(st => ({ ...updProf(st, me.id, { houseRevealed: true }), stage: 'portrait' }))} />;
   else if (s.stage === 'portrait')
     view = <PortraitStep p={me} onSkip={() => go('done')} onSave={photo => set(st => ({ ...updProf(st, me.id, { photo, houseRevealed: true }), stage: 'done' }))} />;
@@ -75,6 +132,7 @@ export default function App() {
       <SvgDefs />
       <div key={admin ? 'admin' : s.stage} className="stage-fade">{view}</div>
       {!admin && __APP_ENV__ !== 'production' && <ProtoPanel s={s} set={set} onAdmin={openAdmin} />}
+      {notice && !admin && <div className="toast" role="status">{notice}</div>}
       {__APP_ENV__ === 'preview' && <div className="env-badge" aria-hidden="true">Versión de prueba</div>}
     </>
   );

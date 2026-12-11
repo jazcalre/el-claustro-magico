@@ -1,3 +1,4 @@
+import { REMOTE } from '../remote';
 import React, { useState } from 'react';
 import { HOUSE } from '../data';
 import { initial, Stage, State } from '../store';
@@ -39,7 +40,7 @@ export function ProtoPanel({ s, set, onAdmin }: { s: State; set: (f: (s: State) 
               <button className="abtn" onClick={() => set(st => ({ ...st, reduce: !st.reduce }))}>{s.reduce ? 'Activar animaciones' : 'Reducir animaciones'}</button>
               <button className="abtn" onClick={() => { setOpen(false); onAdmin(); }}>Panel de administración</button>
             </div>
-            <p className="info">Casas precargadas: {s.profs.map(p => `${p.name} → ${HOUSE[p.house].name}`).join(', ')}.</p>
+            {!REMOTE && <p className="info">Casas precargadas: {s.profs.map(p => `${p.name} → ${HOUSE[p.house].name}`).join(', ')}.</p>}
             <button className="abtn danger" onClick={() => { try { localStorage.clear(); } catch { } set(() => initial()); setOpen(false); }}>Reiniciar todo el prototipo</button>
           </div>
         </div>

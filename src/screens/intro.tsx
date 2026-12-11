@@ -88,7 +88,7 @@ export function InstallGuide({ compact = false }: { compact?: boolean }) {
             ))}
           </div>
           <ol className="ig-steps">{steps[plat].map((s, i) => <li key={plat + i}><span>{s}</span></li>)}</ol>
-          <p className="proto-note">Prototipo: funcionará con la dirección definitiva del Claustro. En esta vista previa se guardaría el enlace de Claude.</p>
+          {__APP_ENV__ === 'artifact' && <p className="proto-note">Prototipo: funcionará con la dirección definitiva del Claustro. En esta vista previa se guardaría el enlace de Claude.</p>}
         </>
       )}
     </section>
