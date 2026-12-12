@@ -305,7 +305,7 @@ p{margin:0}
   background:transparent}
 .diary::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--noise),radial-gradient(ellipse at 50% 20%,#f8eed8,#efdfbd 70%,#e3cb9a)}
 .dy-top{display:flex;justify-content:center;align-items:center;position:relative;height:56px;color:var(--ink2)}
-.dy-castle{width:120px;height:40px}
+.dy-castle{width:44px;height:44px;color:var(--wine)}
 .dy-top .icon-btn{position:absolute;right:8px}
 .stories{display:flex;gap:12px;overflow-x:auto;padding:6px 14px 12px;scroll-snap-type:x proximity;scrollbar-width:none}
 .stories::-webkit-scrollbar{display:none}

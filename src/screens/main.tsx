@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { EVENT_TIME, ADDRESS, HOUSE, MAPS_URL, MOTTO, Post, Prof, WHATSAPP } from '../data';
 import { shrinkImage, Tab } from '../store';
 import { Crest, Flourish, Icon, Seal } from '../ui/art';
+import { Logo } from '../ui/logo';
 import { Avatar, ProfFrame, avatarOf } from '../ui/avatar';
 import ConfluenciaMap from '../ui/ConfluenciaMap';
 import { InstallGuide } from './intro';
@@ -256,7 +257,7 @@ export function Diary({ me, profs, posts, setPosts, remote }: { me: Prof; profs:
   return (
     <main className="diary">
       <header className="dy-top">
-        <svg viewBox="0 0 120 40" className="dy-castle" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="1.2"><path d="M10 38h100M30 38V20l4-8 4 8v18M50 38V14l5-12 5 12v24M70 38V22l4-8 4 8v16M86 38V26l3-6 3 6v12M38 38V26h12M60 38V28h10M78 38v-8h8M20 38v-8l4-6 4 6v8" /></g></svg>
+        <Logo size={44} className="dy-castle" title="El Claustro Mágico" />
         <button className="icon-btn" aria-label="Notificaciones"><Icon name="bell" /></button>
       </header>
       <div className="stories" role="list" aria-label="Historias">

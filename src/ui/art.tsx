@@ -1,6 +1,7 @@
 import React from 'react';
 import { HOUSE, HouseId } from '../data';
 import { FRAMES, HAT_IMG, SILS } from '../assets/art2';
+import { LOGO_BOX, LOGO_D } from './logo';
 
 /* Definiciones SVG compartidas: degradados, texturas y la huella. Se montan una sola vez. */
 export function SvgDefs() {
@@ -79,7 +80,7 @@ export function Frame({ children, size = '100%', selected = false, variant = 0 }
   );
 }
 
-export function Seal({ size = 64, text = 'CM' }: { size?: number; text?: string }) {
+export function Seal({ size = 64 }: { size?: number }) {
   const pts = Array.from({ length: 22 }, (_, i) => {
     const a = (i / 22) * Math.PI * 2;
     const r = 46 + (i % 3 === 0 ? 4 : i % 2 ? -1 : 2);
@@ -90,7 +91,9 @@ export function Seal({ size = 64, text = 'CM' }: { size?: number; text?: string 
       <polygon points={pts} fill="url(#wax)" />
       <circle cx="50" cy="50" r="33" fill="none" stroke="#3f070c" strokeWidth="2" opacity=".6" />
       <circle cx="50" cy="50" r="29" fill="none" stroke="#c55a5f" strokeWidth="1" opacity=".4" />
-      <text x="50" y="60" textAnchor="middle" fontFamily="'IM Fell English SC', serif" fontSize="28" fill="#3f070c" opacity=".85">{text}</text>
+      {/* Logo hundido en el lacre: una luz debajo y la forma oscura encima, como un sello estampado. */}
+      <svg x="27" y="27.7" width="46" height="46" viewBox={LOGO_BOX}><path d={LOGO_D} fill="#d76a6f" fillRule="evenodd" opacity=".35" /></svg>
+      <svg x="27" y="27" width="46" height="46" viewBox={LOGO_BOX}><path d={LOGO_D} fill="#3f070c" fillRule="evenodd" opacity=".88" /></svg>
       <ellipse cx="38" cy="30" rx="12" ry="5" fill="#fff" opacity=".12" transform="rotate(-30 38 30)" />
     </svg>
   );
