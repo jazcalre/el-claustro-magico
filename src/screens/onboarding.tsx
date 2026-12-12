@@ -1,6 +1,6 @@
-import { REMOTE } from '../remote';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ADDRESS, MAPS_URL, Prof } from '../data';
+import { REMOTE, saveCodeFrom } from '../remote';
 import { Flourish, Seal, Trail } from '../ui/art';
 import { ProfFrame } from '../ui/avatar';
 
@@ -53,7 +53,7 @@ export function Welcome({ onNext, reduce }: { onNext: () => void; reduce: boolea
   );
 }
 
-export function Gallery({ profs, me, onOpen, onBack }: { profs: Prof[]; me?: string; onOpen: (id: string) => void; onBack: () => void }) {
+export function Gallery({ profs, me, onOpen, onBack, askCode = false }: { profs: Prof[]; me?: string; onOpen: (id: string) => void; onBack: () => void; askCode?: boolean }) {
   const [sel, setSel] = useState<string | undefined>(me);
   const [toast, setToast] = useState('');
   const p = profs.find(x => x.id === sel);
@@ -66,6 +66,7 @@ export function Gallery({ profs, me, onOpen, onBack }: { profs: Prof[]; me?: str
         <h1>El cuerpo docente</h1>
         <p>Nueve retratos esperan a su dueño. Tocá el tuyo para abrir tu expediente.</p>
       </header>
+      {askCode && <CodeAccess />}
       <div className="grid" role="list">
         {profs.map((x, i) => {
           const taken = x.status !== 'pendiente' && x.id !== me;
@@ -168,5 +169,26 @@ export function Declined({ p, onUndo }: { p: Prof; onUndo: () => void }) {
         <p className="l-sign">Que la magia te acompañe</p>
       </article>
     </main>
+  );
+}
+
+/* Entrar con el enlace personal (por ejemplo, desde la app instalada, que no comparte datos con el navegador). */
+function CodeAccess() {
+  const [v, setV] = useState('');
+  const [err, setErr] = useState(false);
+  const go = () => {
+    if (!saveCodeFrom(v)) return setErr(true);
+    location.replace('/?c=' + encodeURIComponent((/[0-9a-f]{32}/i.exec(v) || [''])[0].toLowerCase()));
+  };
+  return (
+    <section className="code-access">
+      <h2>Entrar con mi cuenta</h2>
+      <p>Pegá tu enlace personal (el de tu tarjeta o el que te mandaron) y se abre tu pergamino.</p>
+      <div className="ca-row">
+        <input value={v} onChange={e => { setV(e.target.value); setErr(false); }} placeholder="https://el-claustro-magico.vercel.app/?c=…" aria-label="Tu enlace personal" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+        <button className="btn primary small" onClick={go}>Entrar</button>
+      </div>
+      {err && <p className="error" role="alert">Ese enlace no parece el tuyo. Copialo completo, con la parte que empieza con «?c=».</p>}
+    </section>
   );
 }

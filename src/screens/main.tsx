@@ -262,7 +262,7 @@ export function Diary({ me, profs, posts, setPosts, remote }: { me: Prof; profs:
       </header>
       <div className="stories" role="list" aria-label="Historias">
         <button className="story" role="listitem" onClick={() => setCompose(true)}>
-          <span className="ring add"><Avatar p={me} size={62} /><b><Icon name="plus" /></b></span><span>Tu historia</span>
+          <span className="ring add"><Avatar p={me} size={62} /><b><Icon name="plus" /></b></span><span>Publicar</span>
         </button>
         {others.map(p => (
           <div key={p.id} className="story" role="listitem"><span className="ring"><Avatar p={p} size={62} /></span><span>{p.name}</span></div>

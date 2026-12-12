@@ -17,15 +17,42 @@ export function takeCodeFromUrl(): string | undefined {
   try {
     const u = new URL(location.href);
     const c = u.searchParams.get('c');
-    if (c) {
-      localStorage.setItem(CODE_KEY, c.trim());
-      u.searchParams.delete('c');
-      history.replaceState(null, '', u.pathname + u.search + u.hash);
+    if (c) localStorage.setItem(CODE_KEY, c.trim());
+    const code = localStorage.getItem(CODE_KEY) || undefined;
+    // El código queda en la dirección y en el manifiesto: así, al "Agregar a inicio",
+    // la app instalada (que en el celular tiene su propio almacenamiento) abre ya con tu cuenta.
+    if (code && !location.hash.startsWith('#admin')) {
+      if (u.searchParams.get('c') !== code) { u.searchParams.set('c', code); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+      personalManifest(code);
     }
-    return localStorage.getItem(CODE_KEY) || undefined;
+    return code;
   } catch { return undefined; }
 }
-export const forgetCode = () => { try { localStorage.removeItem(CODE_KEY); } catch { } };
+function personalManifest(code: string) {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  if (!link) return;
+  const o = location.origin;
+  const m = {
+    name: 'El Claustro Mágico', short_name: 'Claustro', lang: 'es-AR', id: '/',
+    start_url: `${o}/?c=${encodeURIComponent(code)}`, scope: `${o}/`, display: 'standalone',
+    background_color: '#2a1a10', theme_color: '#2a1a10',
+    icons: [
+      { src: `${o}/icon-192.png`, sizes: '192x192', type: 'image/png' },
+      { src: `${o}/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+    ],
+  };
+  link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(m));
+}
+/** Guarda el código a partir del enlace personal pegado (o el código solo). Devuelve false si no parece válido. */
+export function saveCodeFrom(text: string): boolean {
+  const m = /(?:[?&]c=)?([0-9a-f]{32})/i.exec(text.trim());
+  if (!m) return false;
+  try { localStorage.setItem(CODE_KEY, m[1].toLowerCase()); } catch { return false; }
+  return true;
+}
+export const forgetCode = () => {
+  try { localStorage.removeItem(CODE_KEY); const u = new URL(location.href); if (u.searchParams.has('c')) { u.searchParams.delete('c'); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch { }
+};
 
 /* ── Filas de la base → campos del perfil ── */
 interface Row {

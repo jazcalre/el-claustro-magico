@@ -532,3 +532,8 @@ p{margin:0}
 .a-link{word-break:break-all;font-size:13px}
 
 .addr-link{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.code-access{max-width:520px;margin:4px auto 22px;padding:16px 18px;border:1px solid rgba(90,50,20,.35);border-radius:14px;background:rgba(255,248,230,.55);text-align:center}
+.code-access h2{font-size:22px;margin-bottom:4px}
+.code-access p{margin:0 0 10px;font-size:15px}
+.ca-row{display:flex;gap:8px}
+.ca-row input{flex:1;min-width:0;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid rgba(90,50,20,.4);background:#fffaf0;font-size:16px}
