@@ -210,6 +210,7 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
   const [sending, setSending] = useState(false);
   const [shrinking, setShrinking] = useState(false);
   const vid = useRef<HTMLInputElement>(null);
+  const gal = useRef<HTMLInputElement>(null);
   const cam = useRef<HTMLInputElement>(null);
   const publish = async () => {
     setErr(''); setSending(true);
@@ -262,9 +263,11 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
         <div className="sm-tools">
           <button className="btn small ghost" onClick={() => cam.current?.click()}>Sacar foto</button>
           <button className="btn small ghost" onClick={() => vid.current?.click()}>Grabar video</button>
+          <button className="btn small ghost" onClick={() => gal.current?.click()}>Subir fotos</button>
         </div>
         <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={add} />
         <input ref={vid} type="file" accept="video/*" capture="environment" hidden onChange={add} />
+        <input ref={gal} type="file" accept="image/*" multiple hidden onChange={add} />
         <p className="proto-note">{REMOTE ? 'Lo que publiques lo ve todo el Claustro. Las fotos y videos se guardan en el archivo privado. Videos de hasta 15 segundos.' : 'Prototipo: lo que publiques queda solo en este dispositivo hasta que conectemos la base de datos. Videos de hasta 15 segundos.'}</p>
       </div>
     </div>
