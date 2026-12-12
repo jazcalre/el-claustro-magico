@@ -1,6 +1,6 @@
 import { REMOTE } from '../remote';
 import React, { useEffect, useRef, useState } from 'react';
-import { HAT_ANSWERS, HAT_LINES, HAT_QUESTION, HOUSE, Prof } from '../data';
+import { HAT_ANSWERS, HAT_LINES, HAT_QUESTION, HAT_WARMUP, HOUSE, Prof } from '../data';
 import { shrinkImage } from '../store';
 import { Crest, Flourish, Frame, HatArt, Seal, Silhouette } from '../ui/art';
 
@@ -11,9 +11,19 @@ export function Sorting({ p, reduce, onAnswer, onContinue }: { p: Prof; reduce: 
   const [line, setLine] = useState(0);
   const [pick, setPick] = useState<number | undefined>(p.hatAnswer);
   const [ready, setReady] = useState(true);   // la casa ya llegó de la base
+  const [q, setQ] = useState(0);              // 0..n-1 preguntas previas; n = pregunta final
+  const [hmm, setHmm] = useState<string>();   // reacción del Sombrero entre preguntas
+  const [warm, setWarm] = useState<number>();
+  const total = HAT_WARMUP.length + 1;
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
+  const warmup = (i: number) => {
+    setWarm(i);
+    const step = reduce ? 400 : 1400;
+    timers.current.push(window.setTimeout(() => setHmm(HAT_WARMUP[q].react), 250));
+    timers.current.push(window.setTimeout(() => { setHmm(undefined); setWarm(undefined); setQ(q + 1); }, 250 + step));
+  };
   const choose = (i: number) => {
     setPick(i);
     setReady(false);
@@ -47,15 +57,21 @@ export function Sorting({ p, reduce, onAnswer, onContinue }: { p: Prof; reduce: 
   return (
     <main className={'sorting' + (phase !== 'ask' ? ' thinking' : '')}>
       <div className="candles" aria-hidden="true"><i /><i /><i /></div>
-      <div className="hat-wrap"><HatArt talking={phase !== 'ask'} /></div>
-      {phase === 'ask' ? (
-        <section className="hat-ask">
-          <p className="hat-k">El Sombrero Seleccionador</p>
-          <h1 className="hat-q">{HAT_QUESTION}</h1>
+      <div className="hat-wrap"><HatArt talking={phase !== 'ask' || !!hmm} /></div>
+      {phase === 'ask' && hmm ? (
+        <section className="hat-think" aria-live="polite"><p key={hmm} className="hat-line">{hmm}</p></section>
+      ) : phase === 'ask' ? (
+        <section className="hat-ask" key={q}>
+          <p className="hat-k">El Sombrero Seleccionador · Pregunta {q + 1} de {total}</p>
+          <h1 className="hat-q">{q < HAT_WARMUP.length ? HAT_WARMUP[q].q : HAT_QUESTION}</h1>
           <div className="hat-opts">
-            {HAT_ANSWERS.map((a, i) => (
-              <button key={i} className={'slip' + (pick === i ? ' on' : '')} onClick={() => choose(i)}>{a}</button>
-            ))}
+            {q < HAT_WARMUP.length
+              ? HAT_WARMUP[q].a.map((a, i) => (
+                <button key={i} className={'slip' + (warm === i ? ' on' : '')} disabled={warm !== undefined} onClick={() => warmup(i)}>{a}</button>
+              ))
+              : HAT_ANSWERS.map((a, i) => (
+                <button key={i} className={'slip' + (pick === i ? ' on' : '')} onClick={() => choose(i)}>{a}</button>
+              ))}
           </div>
         </section>
       ) : (
@@ -107,17 +123,19 @@ export function PortraitStep({ p, onSave, onSkip }: { p: Prof; onSave: (photo: s
         <div className="stack-btns">
           <button className="btn primary" onClick={() => cam.current?.click()}>Sacar selfie</button>
           <button className="btn ghost" onClick={() => gal.current?.click()}>Subir foto</button>
+          <button className="btn ghost skip-photo" onClick={onSkip}>Saltar por ahora</button>
+          <p className="skip-note">La podés subir después desde tu perfil.</p>
         </div>
       ) : (
         <div className="stack-btns">
           <button className="btn primary" disabled={state === 'sending'} onClick={send}>{state === 'sending' ? 'Enviando retrato…' : 'Enviar mi retrato'}</button>
           <button className="btn ghost" disabled={state === 'sending'} onClick={() => gal.current?.click()}>Cambiar fotografía</button>
           <button className="link" disabled={state === 'sending'} onClick={() => cam.current?.click()}>Sacar otra selfie</button>
+          <button className="link" disabled={state === 'sending'} onClick={onSkip}>Saltar por ahora</button>
         </div>
       )}
       <p className="info">Con esta foto, el Claustro creará tu <strong>cromo mágico personalizado</strong>.</p>
       <p className="proto-note center">{REMOTE ? 'Tu foto se guarda en el archivo privado del Claustro: no tiene enlace público y solo la ven el cuerpo docente y la organización.' : 'Prototipo: la foto se guarda solo en este navegador. Todavía no se envía a ningún servidor.'}</p>
-      {!img && <button className="link center-link" onClick={onSkip}>Lo haré más tarde</button>}
     </main>
   );
 }

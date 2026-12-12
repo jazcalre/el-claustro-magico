@@ -99,6 +99,21 @@ export const HAT_ANSWERS = [
   'Reunir a todos para protegernos.',
   'Idear un plan para tomar ventaja.',
 ];
+/** Preguntas previas del Sombrero (solo ambientación: la casa la asigna la organización). */
+export const HAT_WARMUP: { q: string; a: string[]; react: string }[] = [
+  { q: '¿Qué llevarías a una noche en el Bosque Prohibido?', react: 'Mmm... buena elección...', a: [
+    'Mi varita y muchas ganas de aventura.',
+    'Un libro con todos los hechizos útiles.',
+    'Comida para compartir con el grupo.',
+    'Un mapa y un plan de escape.',
+  ] },
+  { q: '¿Qué te gustaría que dijera de vos tu retrato en el Gran Comedor?', react: 'Ajá... eso me dice mucho...', a: [
+    'Que fue valiente cuando hacía falta.',
+    'Que siempre tenía una respuesta.',
+    'Que nunca dejó a nadie atrás.',
+    'Que consiguió todo lo que se propuso.',
+  ] },
+];
 export const HAT_LINES = ['Mmm... interesante...', 'Veo grandes habilidades en vos...', '¡Ya sé dónde pertenecés!'];
 
 // 21:30 en Buenos Aires (UTC−3) = 00:30 UTC del 26/12/2026

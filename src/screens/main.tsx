@@ -5,6 +5,7 @@ import { EVENT_TIME, ADDRESS, HOUSE, MAPS_URL, MOTTO, Post, Prof, WHATSAPP } fro
 import { shrinkImage, Tab } from '../store';
 import { Crest, Flourish, Icon, Seal } from '../ui/art';
 import { Logo } from '../ui/logo';
+import { compressVideo } from '../video';
 import { Avatar, ProfFrame, avatarOf } from '../ui/avatar';
 import ConfluenciaMap from '../ui/ConfluenciaMap';
 import { InstallGuide } from './intro';
@@ -85,7 +86,7 @@ export function Home({ me, profs, started, arrived, onBig, onStaff, intro = fals
           <h2>Consejo de Profesores</h2>
           <p>El grupo privado del profesorado, solo para quienes completaron su nombramiento.</p>
         </div>
-        <a className="btn primary" href={WHATSAPP} target="_blank" rel="noopener noreferrer">Unirme al Consejo de Profesores</a>
+        <a className="btn primary wa-btn" href={WHATSAPP} target="_blank" rel="noopener noreferrer"><WaIcon />Unirme al Consejo de Profesores</a>
       </section>
       <InstallGuide compact />
       <footer className="h-foot"><Flourish /><p>Hogwarts · Convocatoria extraordinaria 2026</p></footer>
@@ -136,6 +137,16 @@ export function Nav({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
         </button>
       ))}
     </nav>
+  );
+}
+
+/* Ícono de WhatsApp (dibujo simple, en blanco) */
+function WaIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="wa-ico" aria-hidden="true" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3.5 20.5l1.3-4.2A8.6 8.6 0 1 1 8 19.4z" />
+      <path d="M9.1 8.3c.3-.6.6-.7 1-.7h.4c.2 0 .4.1.5.4l.7 1.6c.1.2 0 .5-.1.7l-.5.6c-.1.2-.1.4 0 .6.6 1.1 1.4 1.9 2.5 2.5.2.1.4.1.6 0l.6-.5c.2-.2.5-.2.7-.1l1.6.7c.3.1.4.3.4.5v.4c0 .4-.2.8-.7 1-.6.3-1.4.4-2.2.1-2.3-.8-4.2-2.7-5-5-.3-.8-.2-1.6.1-2.2z" fill="#fff" stroke="none" />
+    </svg>
   );
 }
 
@@ -197,7 +208,9 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
+  const [shrinking, setShrinking] = useState(false);
   const inp = useRef<HTMLInputElement>(null);
+  const vid = useRef<HTMLInputElement>(null);
   const cam = useRef<HTMLInputElement>(null);
   const publish = async () => {
     setErr(''); setSending(true);
@@ -214,6 +227,14 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
         const url = URL.createObjectURL(f);
         const dur = await new Promise<number>(r => { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => r(v.duration); v.onerror = () => r(999); v.src = url; });
         if (dur > 15.5) { setErr(`El video dura ${Math.round(dur)} s. El máximo es de 15 segundos.`); URL.revokeObjectURL(url); continue; }
+        if (f.size > 8e6) {
+          // Videos pesados: se achican acá antes de subir (tarda más o menos lo que dura el video).
+          setShrinking(true);
+          const small = await compressVideo(f);
+          setShrinking(false);
+          if (small.size > 45e6) { setErr('Ese video es demasiado pesado y este celular no pudo achicarlo. Probá con uno más corto.'); URL.revokeObjectURL(url); continue; }
+          if (small !== f) { URL.revokeObjectURL(url); out.push({ type: 'video', src: URL.createObjectURL(small) }); continue; }
+        }
         out.push({ type: 'video', src: url });
       } else {
         try { out.push({ type: 'image', src: await shrinkImage(f, 1080) }); } catch (x) { setErr((x as Error).message); }
@@ -235,15 +256,17 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
           <div key={i} className="thumb">{m.type === 'video' ? <video src={m.src} muted /> : <img src={m.src} alt="" />}
             <button aria-label="Quitar" onClick={() => setMedia(x => x.filter((_, j) => j !== i))}><Icon name="close" /></button></div>
         ))}</div>}
-        {busy && <p className="info">Preparando archivos…</p>}
+        {busy && <p className="info" role="status">{shrinking ? 'Achicando el video para que suba rápido… (tarda lo que dura el video)' : 'Preparando archivos…'}</p>}
         {sending && <p className="info" role="status">Enviando al Diario del Claustro…</p>}
         {err && <p className="error" role="alert">{err}</p>}
         <div className="sm-tools">
-          <button className="btn small ghost" onClick={() => cam.current?.click()}>Cámara</button>
+          <button className="btn small ghost" onClick={() => cam.current?.click()}>Sacar foto</button>
+          <button className="btn small ghost" onClick={() => vid.current?.click()}>Grabar video</button>
           <button className="btn small ghost" onClick={() => inp.current?.click()}>Fotos y videos</button>
         </div>
         <input ref={inp} type="file" accept="image/*,video/*" multiple hidden onChange={add} />
         <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={add} />
+        <input ref={vid} type="file" accept="video/*" capture="environment" hidden onChange={add} />
         <p className="proto-note">{REMOTE ? 'Lo que publiques lo ve todo el Claustro. Las fotos y videos se guardan en el archivo privado. Videos de hasta 15 segundos.' : 'Prototipo: lo que publiques queda solo en este dispositivo hasta que conectemos la base de datos. Videos de hasta 15 segundos.'}</p>
       </div>
     </div>
