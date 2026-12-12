@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { adminFetch, adminSignIn, adminSignOut, isAdmin, mergeProfs, queueAdminUpdate, REMOTE } from '../remote';
+import { adminFetch, adminSignIn, adminSignOut, applyPhotos, deletePhoto, downloadFrom, fetchPhotos, isAdmin, mergeProfs, queueAdminUpdate, REMOTE, uploadPhoto } from '../remote';
 import { DEFAULT_FOCUS, FRAME_NAMES, HAT_ANSWERS, HOUSE, HouseId, LABELS, Post, Prof, SIL_NAMES, Status } from '../data';
 import { shrinkImage, State } from '../store';
 import { Avatar, ProfFrame } from '../ui/avatar';
@@ -24,7 +24,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
     if (REMOTE) { setSave({ ok: true, t: 'Guardando…' }); queueAdminUpdate(id, p, err => setSave(err ? { ok: false, t: err } : { ok: true, t: 'Cambios guardados en el Claustro.' })); }
   };
   const load = async () => {
-    try { const rows = await adminFetch(); set(st => ({ ...st, profs: mergeProfs(st.profs, rows) })); setOk(true); }
+    try { const rows = await adminFetch(); set(st => ({ ...st, profs: mergeProfs(st.profs, rows) })); setOk(true); await loadPhotos(); }
     catch (e: any) { setBad(true); setSave({ ok: false, t: e.message }); }
   };
   useEffect(() => { if (REMOTE) isAdmin().then(a => (a ? load() : undefined)).finally(() => setBusy(false)); }, []);
@@ -34,6 +34,27 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
     catch (e: any) { setBad(true); setSave({ ok: false, t: e.message }); }
     finally { setBusy(false); }
   };
+  const loadPhotos = async () => {
+    try { const { fotos } = await fetchPhotos(); set(st => ({ ...st, profs: applyPhotos(st.profs, fotos) })); }
+    catch (e: any) { setSave({ ok: false, t: e.message }); }
+  };
+  const putCromo = async (p: Prof, file: File) => {
+    const img = await shrinkImage(file, 900);
+    if (!REMOTE) return upd(p.id, { portrait: img, cromoFocus: p.cromoFocus || DEFAULT_FOCUS });
+    setSave({ ok: true, t: 'Subiendo cromo…' });
+    try {
+      await uploadPhoto('cromo', p.id, img);
+      if (!p.cromoFocus) upd(p.id, { cromoFocus: DEFAULT_FOCUS });
+      await loadPhotos(); setSave({ ok: true, t: `Cromo de ${p.name} guardado en el archivo privado.` });
+    } catch (e: any) { setSave({ ok: false, t: e.message }); }
+  };
+  const dropCromo = async (p: Prof) => {
+    if (!REMOTE) return upd(p.id, { portrait: undefined, avatar: 'selfie' });
+    try { await deletePhoto('cromo', p.id); set(st => ({ ...st, profs: st.profs.map(x => x.id === p.id ? { ...x, portrait: undefined, avatar: 'selfie' } : x) })); setSave({ ok: true, t: 'Cromo eliminado.' }); }
+    catch (e: any) { setSave({ ok: false, t: e.message }); }
+  };
+  const fileName = (p: Prof, kind: string) => `${p.label.replace('Prof. ', '')} - ${p.name} - ${kind}.jpg`.replace(/[\\/:*?"<>|]/g, '');
+  const download = async (url: string, name: string) => { try { await downloadFrom(url, name); } catch { setSave({ ok: false, t: 'No se pudo descargar. Recargá el panel y probá de nuevo.' }); } };
   const link = (code: string) => `${location.origin}/?c=${code}`;
   const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); setSave({ ok: true, t: 'Enlace copiado.' }); } catch { setSave({ ok: false, t: 'El navegador no permitió copiar.' }); } };
 
@@ -135,15 +156,16 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
                   <figure>
                     <span className="a-ph">{p.photo ? <img src={p.photo} alt={`Selfie original de ${p.name}`} /> : <span className="none">Sin selfie</span>}</span>
                     <figcaption>Selfie original</figcaption>
-                    <button className="abtn small" disabled title="Disponible al conectar Supabase">Descargar</button>
+                    {REMOTE && p.photo ? <button className="abtn small" onClick={() => download(p.photo!, fileName(p, 'selfie'))}>Descargar</button> : <button className="abtn small" disabled title="Disponible al conectar Supabase">Descargar</button>}
                   </figure>
                   <figure>
                     <span className="a-ph card">{p.portrait ? <img src={p.portrait} alt={`Cromo de ${p.name}`} /> : <span className="none">Sin cromo</span>}</span>
                     <figcaption>Cromo mágico</figcaption>
                     <label className="abtn small file">{p.portrait ? 'Reemplazar' : 'Cargar cromo'}
-                      <input type="file" accept="image/*" hidden onChange={async e => { const fl = e.target.files?.[0]; e.target.value = ''; if (fl) upd(p.id, { portrait: await shrinkImage(fl, 900), cromoFocus: p.cromoFocus || DEFAULT_FOCUS }); }} />
+                      <input type="file" accept="image/*" hidden onChange={async e => { const fl = e.target.files?.[0]; e.target.value = ''; if (fl) putCromo(p, fl); }} />
                     </label>
-                    {p.portrait && <button className="abtn small danger" onClick={() => upd(p.id, { portrait: undefined, avatar: 'selfie' })}>Quitar cromo</button>}
+                    {p.portrait && REMOTE && <button className="abtn small" onClick={() => download(p.portrait!, fileName(p, 'cromo'))}>Descargar</button>}
+                    {p.portrait && <button className="abtn small danger" onClick={() => dropCromo(p)}>Quitar cromo</button>}
                   </figure>
                 </div>
                 {p.portrait && (
@@ -163,7 +185,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
               </div>
             );
           })}
-          <p className="proto-note">Prototipo: las imágenes quedan solo en este navegador. La descarga se habilita cuando las fotos estén en el almacenamiento privado de Supabase.</p>
+          <p className="proto-note">{REMOTE ? 'Las imágenes están en el archivo privado de Supabase. No tienen enlace público: el panel usa enlaces temporales que vencen en una hora.' : 'Prototipo: las imágenes quedan solo en este navegador. La descarga se habilita cuando las fotos estén en el almacenamiento privado de Supabase.'}</p>
         </section>
       )}
 

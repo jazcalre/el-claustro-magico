@@ -40,3 +40,9 @@ npm run build:artifact  # un solo HTML para la vista previa en Claude → dist-a
 - Sin esas variables la app funciona como prototipo local (así se arma la vista previa de Claude).
 - Cada invitado entra con su enlace personal `/?c=CODIGO` (después irá grabado en el NFC). Sin código puede mirar la galería pero no responder por nadie.
 - Selfies, cromos y Diario siguen guardándose solo en el navegador hasta las Etapas 4 y 5.
+
+## Etapa 4: selfies y cromos privados
+
+- `supabase/02-etapa4-fotos.sql`: depósito privado `retratos`, columnas de fotos/avatar y función `elegir_avatar`.
+- `api/fotos.ts`: función de Vercel que sube, borra y entrega links temporales (1 h). Necesita la variable **`SUPABASE_SECRET_KEY`** (tipo Secret, sin prefijo `VITE_`), que solo existe en Vercel.
+- Invitados: suben solo su selfie (con su código). Admin: cromos, descargas y todo lo demás.

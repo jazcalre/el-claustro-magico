@@ -7,7 +7,7 @@ import { HomeIntro } from './screens/intro';
 import { ProtoPanel } from './screens/proto';
 import { Stage, State, updProf, useStore } from './store';
 import { Prof, Status } from './data';
-import { answerHat, fetchMine, fetchPublic, forgetCode, mergeProfs, REMOTE, setAttendance, takeCodeFromUrl } from './remote';
+import { answerHat, applyPhotos, chooseAvatar, fetchMine, fetchPhotos, fetchPublic, forgetCode, mergeProfs, REMOTE, setAttendance, takeCodeFromUrl, uploadPhoto } from './remote';
 import { SvgDefs } from './ui/art';
 
 // En qué pantalla debería estar un invitado según lo que dice la base.
@@ -31,6 +31,13 @@ export default function App() {
   const code = useRef(REMOTE ? takeCodeFromUrl() : undefined);
   const [mine, setMine] = useState<string>();
   const [notice, setNotice] = useState('');
+  const photosUntil = useRef(0);
+  // Fotos privadas: links temporales que se renuevan antes de vencer.
+  const refreshPhotos = async (force = false) => {
+    if (!REMOTE || (!force && Date.now() < photosUntil.current - 5 * 60e3)) return;
+    try { const { fotos, vence } = await fetchPhotos(code.current); photosUntil.current = vence; set(st => ({ ...st, profs: applyPhotos(st.profs, fotos) })); }
+    catch { /* sin fotos del servidor: seguimos con siluetas */ }
+  };
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 5000); return () => clearTimeout(t); }, [notice]);
 
   // Etapa 2: los datos compartidos vienen de Supabase.
@@ -52,6 +59,7 @@ export default function App() {
           else next.stage = stageFor(mp, st.me === mp.id ? st.stage : 'welcome');
           return next;
         });
+        await refreshPhotos();
       } catch (e: any) { if (first) setNotice(e.message); }
       first = false;
     };
@@ -109,13 +117,26 @@ export default function App() {
     }}
       onContinue={() => set(st => ({ ...updProf(st, me.id, { houseRevealed: true }), stage: 'portrait' }))} />;
   else if (s.stage === 'portrait')
-    view = <PortraitStep p={me} onSkip={() => go('done')} onSave={photo => set(st => ({ ...updProf(st, me.id, { photo, houseRevealed: true }), stage: 'done' }))} />;
+    view = <PortraitStep p={me} onSkip={() => go('done')} onSave={async photo => {
+      if (REMOTE) await uploadPhoto('selfie', me.id, photo, code.current);
+      set(st => ({ ...updProf(st, me.id, { photo, houseRevealed: true }), stage: 'done' }));
+      if (REMOTE) { setNotice('Tu retrato quedó guardado en el Claustro.'); refreshPhotos(true); }
+    }} />;
   else if (s.stage === 'done') view = <Done reduce={reduce} onDone={() => { set(st => ({ ...updProf(st, me.id, { houseRevealed: true }), stage: 'app', tab: 'inicio', justArrived: me.id })); if (!reduce) { setIntro(true); setIntroShown(true); } }} />;
   else {
     const tabView = s.tab === 'diario'
       ? <Diary me={me} profs={s.profs} posts={s.posts} setPosts={f => set(st => ({ ...st, posts: f(st.posts) }))} />
       : s.tab === 'perfil'
-        ? <Profile me={me} reduce={s.reduce} onReduce={b => set(st => ({ ...st, reduce: b }))} onPhoto={photo => set(st => updProf(st, me.id, { photo }))} onAvatar={avatar => set(st => updProf(st, me.id, { avatar }))} />
+        ? <Profile me={me} reduce={s.reduce} onReduce={b => set(st => ({ ...st, reduce: b }))} onPhoto={async photo => {
+          if (REMOTE) await uploadPhoto('selfie', me.id, photo, code.current);
+          set(st => updProf(st, me.id, { photo }));
+          if (REMOTE) refreshPhotos(true);
+        }}
+        onAvatar={avatar => {
+          const prev = me.avatar;
+          set(st => updProf(st, me.id, { avatar }));
+          if (REMOTE) chooseAvatar(code.current!, avatar).then(() => refreshPhotos(true), (e: Error) => { set(st => updProf(st, me.id, { avatar: prev })); setNotice(e.message); });
+        }} />
         : <Home me={me} profs={s.profs} started={s.eventStarted} arrived={s.justArrived} onBig={() => setBig(true)} intro={introShown && !reduce} />;
     view = (
       <div className="shell">

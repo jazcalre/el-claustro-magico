@@ -1,3 +1,4 @@
+import { REMOTE } from '../remote';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EVENT_TIME, HAT_ANSWERS, HOUSE, MOTTO, Post, Prof, WHATSAPP } from '../data';
@@ -272,15 +273,16 @@ export function Diary({ me, profs, posts, setPosts }: { me: Prof; profs: Prof[];
   );
 }
 
-export function Profile({ me, reduce, onPhoto, onReduce, onAvatar }: { me: Prof; reduce: boolean; onPhoto: (s: string) => void; onReduce: (b: boolean) => void; onAvatar: (a: 'selfie' | 'cromo') => void }) {
+export function Profile({ me, reduce, onPhoto, onReduce, onAvatar }: { me: Prof; reduce: boolean; onPhoto: (s: string) => Promise<void> | void; onReduce: (b: boolean) => void; onAvatar: (a: 'selfie' | 'cromo') => void }) {
   const inp = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<'' | 'loading' | 'ok' | 'error'>('');
+  const [errMsg, setErrMsg] = useState('');
   const h = HOUSE[me.house];
   const change = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
     setState('loading');
-    try { onPhoto(await shrinkImage(f)); setState('ok'); } catch { setState('error'); }
+    try { await onPhoto(await shrinkImage(f)); setState('ok'); } catch (x) { setErrMsg((x as Error).message || 'No pudimos leer esa imagen.'); setState('error'); }
   };
   return (
     <main className="page profile">
@@ -289,8 +291,8 @@ export function Profile({ me, reduce, onPhoto, onReduce, onAvatar }: { me: Prof;
       <p className="pf-label">{me.label}</p>
       <input ref={inp} type="file" accept="image/*" hidden onChange={change} />
       <button className="btn small ghost" onClick={() => inp.current?.click()}>{state === 'loading' ? 'Revelando…' : me.photo ? 'Cambiar mi fotografía' : 'Agregar mi fotografía'}</button>
-      {state === 'ok' && <p className="info" role="status">Fotografía actualizada en este dispositivo.{avatarOf(me)?.kind === 'cromo' ? ' Seguís usando tu cromo como imagen de perfil.' : ''}</p>}
-      {state === 'error' && <p className="error" role="alert">No pudimos leer esa imagen.</p>}
+      {state === 'ok' && <p className="info" role="status">{REMOTE ? 'Fotografía guardada en el Claustro.' : 'Fotografía actualizada en este dispositivo.'}{avatarOf(me)?.kind === 'cromo' ? ' Seguís usando tu cromo como imagen de perfil.' : ''}</p>}
+      {state === 'error' && <p className="error" role="alert">{errMsg}</p>}
       <dl className="pf-facts">
         <div><dt>Estado</dt><dd><span className="pill ok">Nombramiento confirmado</span></dd></div>
         <div><dt>Casa</dt><dd>{me.houseRevealed ? <span className="pf-house"><Crest house={me.house} size={30} /> {h.name}</span> : 'Aún sin revelar'}</dd></div>
