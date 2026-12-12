@@ -215,19 +215,19 @@ function BulkLoad({ s, upd }: { s: State; upd: (id: string, p: Partial<Prof>) =>
   const apply = () => {
     const lines = txt.split('\n').map(l => l.trim()).filter(Boolean);
     const errs: string[] = [];
-    const rows: { label: string; name: string; house: HouseId }[] = [];
+    const rows: { label: string; name: string; house?: HouseId }[] = [];
     lines.forEach((ln, i) => {
       const [lab, name, house] = ln.split('|').map(x => (x || '').trim());
       const label = LABELS.find(l => norm(l) === norm(lab));
       const h = HOUSE_BY_NAME[norm(house || '')];
       if (!label) errs.push(`Línea ${i + 1}: etiqueta desconocida «${lab}».`);
       else if (!name) errs.push(`Línea ${i + 1}: falta el nombre.`);
-      else if (!h) errs.push(`Línea ${i + 1}: la casa debe ser Gryffindor, Slytherin, Ravenclaw o Hufflepuff.`);
+      else if (house && !h) errs.push(`Línea ${i + 1}: la casa debe ser Gryffindor, Slytherin, Ravenclaw o Hufflepuff (o quedar vacía).`);
       else rows.push({ label, name, house: h });
     });
     if (new Set(rows.map(r => r.label)).size !== rows.length) errs.push('Hay etiquetas repetidas.');
     if (errs.length) return setMsg({ ok: false, t: errs.join(' ') });
-    s.profs.forEach(p => { const r = rows.find(x => x.label === p.label); if (r) upd(p.id, { name: r.name, house: r.house, houseUnset: false }); });
+    s.profs.forEach(p => { const r = rows.find(x => x.label === p.label); if (r) upd(p.id, r.house ? { name: r.name, house: r.house, houseUnset: false } : { name: r.name }); });
     setMsg({ ok: true, t: REMOTE ? `Listo: ${rows.length} profesores enviados al Claustro.` : `Listo: ${rows.length} profesores actualizados en este navegador.` });
   };
   const copy = async () => {
@@ -238,7 +238,7 @@ function BulkLoad({ s, upd }: { s: State; upd: (id: string, p: Partial<Prof>) =>
     <section className="a-list">
       <div className="a-card">
         <h2>Cargar nombres y casas reales</h2>
-        <p>Una línea por cátedra, con el formato <code>Etiqueta | Nombre | Casa</code>. Las etiquetas son las nueve oficiales y no cambian.</p>
+        <p>Una línea por cátedra, con el formato <code>Etiqueta | Nombre | Casa</code>. Las etiquetas son las nueve oficiales y no cambian. Si todavía no decidiste la casa, dejala vacía.</p>
         <textarea className="a-bulk" value={txt} onChange={e => { setTxt(e.target.value); setMsg(undefined); }} rows={10} spellCheck={false} aria-label="Datos de los profesores" />
         {msg && <p className={msg.ok ? 'ok-msg' : 'error left'} role="status">{msg.t}</p>}
         <div className="a-confirm">
