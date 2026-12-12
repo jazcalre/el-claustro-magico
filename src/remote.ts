@@ -64,6 +64,7 @@ const msg = (e: unknown): string => {
   if (t.includes('casa_sin_asignar')) return 'El Sombrero todavía no recibió tu casa. Avisale a la organización y probá en un rato.';
   if (t.includes('ceremonia_hecha')) return 'Tu casa ya fue revelada: la asistencia ya no se puede cambiar desde acá.';
   if (t.includes('falta_configuracion')) return 'El guardado de fotos todavía no está configurado en el servidor.';
+  if (t.includes('falta_permiso_base')) return 'El servidor no tiene permiso sobre la base: falta correr la última parte del SQL de la Etapa 4.';
   if (t.includes('imagen_grande')) return 'La imagen es demasiado pesada. Probá con otra.';
   if (t.includes('sin_permiso')) return 'No tenés permiso para cambiar esa imagen.';
   if (t.includes('sin_confirmar')) return 'Primero tenés que aceptar tu nombramiento.';

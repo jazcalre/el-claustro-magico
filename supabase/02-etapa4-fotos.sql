@@ -60,3 +60,8 @@ revoke all on function public.elegir_avatar(text, text) from public, anon, authe
 grant execute on function public.profes_publicos() to anon, authenticated;
 grant execute on function public.mi_perfil(text) to anon, authenticated;
 grant execute on function public.elegir_avatar(text, text) to anon, authenticated;
+
+-- ── Permisos para la función del servidor (llave secreta = rol service_role) ──
+-- Hace falta porque el proyecto se creó sin "dar acceso automático a tablas nuevas".
+grant select, update on public.profesores to service_role;
+grant select on public.admins to service_role;

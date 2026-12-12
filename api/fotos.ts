@@ -26,13 +26,15 @@ async function whoIs(sb: SupabaseClient, headers: Record<string, any>): Promise<
   if (auth.startsWith('Bearer ')) {
     const { data } = await sb.auth.getUser(auth.slice(7));
     if (data?.user) {
-      const { data: a } = await sb.from('admins').select('user_id').eq('user_id', data.user.id).maybeSingle();
+      const { data: a, error } = await sb.from('admins').select('user_id').eq('user_id', data.user.id).maybeSingle();
+      if (error) throw error;
       if (a) return { admin: true };
     }
   }
   const code = clean(String(headers['x-claustro-codigo'] || ''));
   if (code) {
-    const { data } = await sb.from('profesores').select('id').eq('codigo', code).maybeSingle();
+    const { data, error } = await sb.from('profesores').select('id').eq('codigo', code).maybeSingle();
+    if (error) throw error;
     if (data) return { profId: data.id };
   }
   return {};
@@ -114,6 +116,7 @@ export default async function handler(req: any, res: any) {
     res.status(out.status).json(out.json);
   } catch (e: any) {
     console.error('fotos', e?.message || e);
-    res.status(500).json({ error: e?.message === 'config' ? 'falta_configuracion' : 'error_servidor' });
+    const m = String(e?.message || '');
+    res.status(500).json({ error: m === 'config' ? 'falta_configuracion' : /permission denied/i.test(m) ? 'falta_permiso_base' : 'error_servidor' });
   }
 }
