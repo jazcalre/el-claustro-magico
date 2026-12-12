@@ -3,6 +3,7 @@ import { adminFetch, adminSignIn, adminSignOut, applyPhotos, deletePhoto, downlo
 import { DEFAULT_FOCUS, FRAME_NAMES, HAT_ANSWERS, HOUSE, HouseId, LABELS, Post, Prof, SIL_NAMES, Status } from '../data';
 import { shrinkImage, State } from '../store';
 import { Avatar, ProfFrame } from '../ui/avatar';
+import { saveBlob, tvCopy, tvSource } from '../tv';
 
 type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar';
 const ST: Record<Status, string> = { pendiente: 'Pendiente', confirmado: 'Confirmado', rechazado: 'No asistirá' };
@@ -55,6 +56,15 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
   };
   const fileName = (p: Prof, kind: string) => `${p.label.replace('Prof. ', '')} - ${p.name} - ${kind}.jpg`.replace(/[\\/:*?"<>|]/g, '');
   const download = async (url: string, name: string) => { try { await downloadFrom(url, name); } catch { setSave({ ok: false, t: 'No se pudo descargar. Recargá el panel y probá de nuevo.' }); } };
+  const tvName = (p: Prof) => `Claustro TV - ${p.label.replace('Prof. ', '')} - ${p.name}.jpg`.replace(/[\\/:*?"<>|]/g, '');
+  const tvOne = async (p: Prof) => { try { saveBlob(await tvCopy(p), tvName(p)); } catch (e: any) { setSave({ ok: false, t: e.message }); } };
+  const tvAll = async () => {
+    const list = s.profs.filter(p => tvSource(p));
+    if (!list.length) return setSave({ ok: false, t: 'Todavía no hay selfies ni cromos para armar copias.' });
+    setSave({ ok: true, t: `Generando ${list.length} copias para TV…` });
+    for (const p of list) { await tvOne(p); await new Promise(r => setTimeout(r, 500)); }
+    setSave({ ok: true, t: `Listo: ${list.length} copias descargadas. Subilas al álbum «Retratos de El Claustro Mágico» en Google Fotos.` });
+  };
   const link = (code: string) => `${location.origin}/?c=${code}`;
   const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); setSave({ ok: true, t: 'Enlace copiado.' }); } catch { setSave({ ok: false, t: 'El navegador no permitió copiar.' }); } };
 
@@ -147,6 +157,12 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
 
       {tab === 'fotos' && (
         <section className="a-list">
+          <div className="a-card">
+            <h2>Copias para la TV</h2>
+            <p>Imagen de 1920×1080 con el retrato en su marco dorado, el nombre, la cátedra y la casa (solo si ya fue revelada). Usa el cromo si existe y, si no, la selfie.</p>
+            <p>Para verlas en la TV: descargalas y subilas a mano a un álbum de Google Fotos llamado <strong>Retratos de El Claustro Mágico</strong>. Esto no conecta nada con tu cuenta de Google.</p>
+            <button className="abtn primary" onClick={tvAll}>Descargar todas las copias para TV</button>
+          </div>
           {s.profs.map(p => {
             const f = p.cromoFocus || DEFAULT_FOCUS;
             return (
@@ -168,6 +184,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
                     {p.portrait && <button className="abtn small danger" onClick={() => dropCromo(p)}>Quitar cromo</button>}
                   </figure>
                 </div>
+                {tvSource(p) && <button className="abtn small" onClick={() => tvOne(p)}>Copia para TV</button>}
                 {p.portrait && (
                   <div className="a-focus">
                     <p><strong>Encuadre del cromo como avatar</strong> (para que el rostro quede centrado en los círculos y marcos)</p>
