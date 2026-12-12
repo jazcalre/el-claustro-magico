@@ -69,6 +69,7 @@ const msg = (e: unknown): string => {
   if (t.includes('ceremonia_hecha')) return 'Tu casa ya fue revelada: la asistencia ya no se puede cambiar desde acá.';
   if (t.includes('falta_configuracion')) return 'El guardado de fotos todavía no está configurado en el servidor.';
   if (t.includes('falta_permiso_base')) return 'El servidor no tiene permiso sobre la base: falta correr la última parte del SQL de la Etapa 4.';
+  if (t.includes('video_grande')) return 'El video es demasiado pesado (máximo 50 MB). Probá con uno más corto.';
   if (t.includes('imagen_grande')) return 'La imagen es demasiado pesada. Probá con otra.';
   if (t.includes('sin_permiso')) return 'No tenés permiso para hacer eso. Abrí la web con tu enlace personal.';
   if (t.includes('google_sin_configurar')) return 'Falta cargar las claves de Google en Vercel.';
@@ -230,11 +231,13 @@ export function mergeDiary(old: Post[], next: Post[], keepUrls: boolean): Post[]
 }
 export async function publishPost(code: string, text: string, media: Post['media']) {
   const blobs = await Promise.all(media.map(async m => (await fetch(m.src)).blob()));
-  const archivos = blobs.map((b, i) => ({ contentType: b.type || (media[i].type === 'video' ? 'video/mp4' : 'image/jpeg') }));
+  // Algunos celulares marcan los videos de la galería con tipos raros (x-m4v, 3gpp) o vacíos: se suben como mp4.
+  const okVideo = ['video/mp4', 'video/quicktime', 'video/webm'];
+  const archivos = blobs.map((b, i) => ({ contentType: media[i].type === 'video' ? (okVideo.includes(b.type) ? b.type : 'video/mp4') : (b.type || 'image/jpeg') }));
   const prep = archivos.length ? (await api('POST', code, { accion: 'preparar', archivos }, '/api/diario')).subidas as { path: string; token: string }[] : [];
   for (let i = 0; i < prep.length; i++) {
     const { error } = await sb!.storage.from('diario').uploadToSignedUrl(prep[i].path, prep[i].token, blobs[i], { contentType: archivos[i].contentType });
-    if (error) throw new RemoteError(/size|large|exceed/i.test(error.message) ? 'imagen_grande' : error);
+    if (error) throw new RemoteError(/size|large|exceed/i.test(error.message) ? (media[i].type === 'video' ? 'video_grande' : 'imagen_grande') : error);
   }
   return api('POST', code, { accion: 'publicar', texto: text, media: prep.map((p, i) => ({ type: media[i].type, path: p.path, mime: archivos[i].contentType })) }, '/api/diario');
 }

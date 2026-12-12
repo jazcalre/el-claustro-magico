@@ -223,16 +223,17 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
     setErr(''); setBusy(true);
     const out: Post['media'] = [];
     for (const f of files) {
-      if (f.type.startsWith('video/')) {
+      if (f.type.startsWith('video/') || (!f.type && /\.(mov|mp4|m4v|3gp|webm)$/i.test(f.name))) {
         const url = URL.createObjectURL(f);
-        const dur = await new Promise<number>(r => { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => r(v.duration); v.onerror = () => r(999); v.src = url; });
+        const dur = await new Promise<number>(r => { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => r(v.duration); v.onerror = () => r(NaN); setTimeout(() => r(NaN), 8000); v.src = url; });
+        // Si el navegador no puede leer la duración (algunos formatos de galería), no lo frenamos.
         if (dur > 15.5) { setErr(`El video dura ${Math.round(dur)} s. El máximo es de 15 segundos.`); URL.revokeObjectURL(url); continue; }
-        if (f.size > 8e6) {
+        if (f.size > 40e6) {
           // Videos pesados: se achican acá antes de subir (tarda más o menos lo que dura el video).
           setShrinking(true);
           const small = await compressVideo(f);
           setShrinking(false);
-          if (small.size > 45e6) { setErr('Ese video es demasiado pesado y este celular no pudo achicarlo. Probá con uno más corto.'); URL.revokeObjectURL(url); continue; }
+          if (small.size > 48e6) { setErr(`Ese video pesa ${Math.round(f.size / 1e6)} MB y este celular no pudo achicarlo (máximo 50 MB). Probá grabarlo con «Grabar video» o con menos calidad.`); URL.revokeObjectURL(url); continue; }
           if (small !== f) { URL.revokeObjectURL(url); out.push({ type: 'video', src: URL.createObjectURL(small) }); continue; }
         }
         out.push({ type: 'video', src: url });
