@@ -134,3 +134,4 @@ export interface Post {
 
 /** Dirección de la fiesta (solo se muestra a invitados con su enlace personal). */
 export const ADDRESS = 'Ernesto Sábato 1352, Neuquén';
+export const MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ADDRESS + ', Argentina');

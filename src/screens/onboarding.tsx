@@ -1,6 +1,6 @@
 import { REMOTE } from '../remote';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ADDRESS, Prof } from '../data';
+import { ADDRESS, MAPS_URL, Prof } from '../data';
 import { Flourish, Seal, Trail } from '../ui/art';
 import { ProfFrame } from '../ui/avatar';
 
@@ -125,7 +125,7 @@ export function Confirm({ p, onAccept, onDecline, onBack }: { p: Prof; onAccept:
         <div className="l-event">
           <div><span>Ceremonia de apertura</span><strong>Viernes 25 de diciembre de 2026</strong></div>
           <div><span>Hora</span><strong>21:30 h</strong></div>
-          <div><span>Lugar</span><strong>{ADDRESS}</strong></div>
+          <div><span>Lugar</span><strong><a className="addr-link" href={MAPS_URL} target="_blank" rel="noopener noreferrer">{ADDRESS}</a></strong></div>
         </div>
         <p className="l-q">¿Aceptás tu nombramiento y confirmás tu presencia en la ceremonia de apertura de Hogwarts?</p>
         <div className="l-actions">

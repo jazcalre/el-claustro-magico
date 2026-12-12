@@ -1,7 +1,7 @@
 import { REMOTE } from '../remote';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { EVENT_TIME, ADDRESS, HOUSE, MOTTO, Post, Prof, WHATSAPP } from '../data';
+import { EVENT_TIME, ADDRESS, HOUSE, MAPS_URL, MOTTO, Post, Prof, WHATSAPP } from '../data';
 import { shrinkImage, Tab } from '../store';
 import { Crest, Flourish, Icon, Seal } from '../ui/art';
 import { Avatar, ProfFrame, avatarOf } from '../ui/avatar';
@@ -31,7 +31,7 @@ function Countdown({ started }: { started: boolean }) {
           <div key={l as string} className="c-cell"><b>{pad(v as number)}</b><span>{l}</span></div>
         ))}
       </div>
-      <p className="c-date">Viernes 25 de diciembre · 21:30 h · {ADDRESS}</p>
+      <p className="c-date">Viernes 25 de diciembre · 21:30 h · <a className="addr-link" href={MAPS_URL} target="_blank" rel="noopener noreferrer">{ADDRESS}</a></p>
     </section>
   );
 }
