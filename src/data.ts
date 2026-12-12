@@ -131,3 +131,6 @@ export interface Post {
   comments: Comment[];
   local?: boolean;
 }
+
+/** Dirección de la fiesta (solo se muestra a invitados con su enlace personal). */
+export const ADDRESS = 'Ernesto Sábato 1352, Neuquén';

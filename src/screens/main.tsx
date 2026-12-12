@@ -1,7 +1,7 @@
 import { REMOTE } from '../remote';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { EVENT_TIME, HAT_ANSWERS, HOUSE, MOTTO, Post, Prof, WHATSAPP } from '../data';
+import { EVENT_TIME, ADDRESS, HOUSE, MOTTO, Post, Prof, WHATSAPP } from '../data';
 import { shrinkImage, Tab } from '../store';
 import { Crest, Flourish, Icon, Seal } from '../ui/art';
 import { Avatar, ProfFrame, avatarOf } from '../ui/avatar';
@@ -31,7 +31,7 @@ function Countdown({ started }: { started: boolean }) {
           <div key={l as string} className="c-cell"><b>{pad(v as number)}</b><span>{l}</span></div>
         ))}
       </div>
-      <p className="c-date">Viernes 25 de diciembre · 21:30 h · Neuquén</p>
+      <p className="c-date">Viernes 25 de diciembre · 21:30 h · {ADDRESS}</p>
     </section>
   );
 }
@@ -309,7 +309,6 @@ export function Profile({ me, reduce, onPhoto, onReduce, onAvatar }: { me: Prof;
       <dl className="pf-facts">
         <div><dt>Estado</dt><dd><span className="pill ok">Nombramiento confirmado</span></dd></div>
         <div><dt>Casa</dt><dd>{me.houseRevealed ? <span className="pf-house"><Crest house={me.house} size={30} /> {h.name}</span> : 'Aún sin revelar'}</dd></div>
-        {me.hatAnswer !== undefined && <div><dt>Le dijiste al Sombrero</dt><dd><em>{HAT_ANSWERS[me.hatAnswer]}</em></dd></div>}
       </dl>
       <section className="card-slot">
         <h2>Tu cromo mágico</h2>
