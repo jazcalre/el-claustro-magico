@@ -3,8 +3,10 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import type { HouseId, Prof, Status } from './data';
 
-const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const KEY_ = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+// Limpia espacios, comillas o caracteres invisibles que se cuelan al copiar y pegar.
+const clean = (v?: string) => (v || '').replace(/[^\x21-\x7E]/g, '').replace(/^["']|["']$/g, '') || undefined;
+const URL_ = clean(import.meta.env.VITE_SUPABASE_URL as string | undefined);
+const KEY_ = clean(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined);
 
 export const sb: SupabaseClient | null = URL_ && KEY_ ? createClient(URL_, KEY_) : null;
 export const REMOTE = !!sb;
