@@ -1,7 +1,7 @@
 // Conexión con Supabase (Etapa 2). Si faltan las variables de entorno, la app sigue
 // funcionando como prototipo local, igual que antes.
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import type { Focus, HouseId, Prof, Status } from './data';
+import type { Focus, HouseId, Post, Prof, Status } from './data';
 
 // Limpia espacios, comillas o caracteres invisibles que se cuelan al copiar y pegar.
 const clean = (v?: string) => (v || '').replace(/[^\x21-\x7E]/g, '').replace(/^["']|["']$/g, '') || undefined;
@@ -67,6 +67,8 @@ const msg = (e: unknown): string => {
   if (t.includes('falta_permiso_base')) return 'El servidor no tiene permiso sobre la base: falta correr la última parte del SQL de la Etapa 4.';
   if (t.includes('imagen_grande')) return 'La imagen es demasiado pesada. Probá con otra.';
   if (t.includes('sin_permiso')) return 'No tenés permiso para cambiar esa imagen.';
+  if (t.includes('google_sin_configurar')) return 'Falta cargar las claves de Google en Vercel.';
+  if (t.includes('tipo_archivo')) return 'Ese tipo de archivo no se puede publicar. Probá con una foto o un video MP4/MOV.';
   if (t.includes('sin_confirmar')) return 'Primero tenés que aceptar tu nombramiento.';
   if (/fetch|network|Failed/i.test(t)) return 'Sin conexión con el Claustro. Revisá internet y probá de nuevo.';
   return 'Algo falló al guardar. Probá de nuevo en un momento.';
@@ -172,9 +174,9 @@ async function apiHeaders(code?: string) {
   if (code) h['X-Claustro-Codigo'] = code;
   return h;
 }
-async function api(method: string, code?: string, body?: unknown) {
+async function api(method: string, code?: string, body?: unknown, endpoint = '/api/fotos') {
   let res: Response;
-  try { res = await fetch('/api/fotos', { method, headers: await apiHeaders(code), body: body ? JSON.stringify(body) : undefined }); }
+  try { res = await fetch(endpoint, { method, headers: await apiHeaders(code), body: body ? JSON.stringify(body) : undefined }); }
   catch (e) { throw new RemoteError(e); }
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new RemoteError(j.error || res.status);
@@ -199,3 +201,42 @@ export async function downloadFrom(url: string, name: string) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+
+/* ── Diario compartido (Etapa 5): todo pasa por /api/diario ── */
+export function agoText(t: number) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'Recién';
+  if (m < 60) return `Hace ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `Hace ${h} h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'Ayer' : `Hace ${d} días`;
+}
+type ApiPost = { id: string; by: string; text: string; t: number; media: { type: 'image' | 'video'; src: string }[]; likes: string[]; comments: { by: string; text: string }[] };
+export async function fetchDiary(code?: string): Promise<{ posts: Post[]; vence: number }> {
+  const j = await api('GET', code, undefined, '/api/diario');
+  return { vence: j.vence || 0, posts: (j.posts as ApiPost[]).map(p => ({ ...p, ago: agoText(p.t) })) };
+}
+/** Conserva los links ya cargados (misma imagen) para que el feed no parpadee en cada actualización. */
+export function mergeDiary(old: Post[], next: Post[], keepUrls: boolean): Post[] {
+  if (!keepUrls) return next;
+  const key = (u: string) => u.split('?')[0];
+  const known = new Map(old.flatMap(p => p.media.map(m => [key(m.src), m.src] as const)));
+  return next.map(p => ({ ...p, media: p.media.map(m => ({ ...m, src: known.get(key(m.src)) || m.src })) }));
+}
+export async function publishPost(code: string, text: string, media: Post['media']) {
+  const blobs = await Promise.all(media.map(async m => (await fetch(m.src)).blob()));
+  const archivos = blobs.map((b, i) => ({ contentType: b.type || (media[i].type === 'video' ? 'video/mp4' : 'image/jpeg') }));
+  const prep = archivos.length ? (await api('POST', code, { accion: 'preparar', archivos }, '/api/diario')).subidas as { path: string; token: string }[] : [];
+  for (let i = 0; i < prep.length; i++) {
+    const { error } = await sb!.storage.from('diario').uploadToSignedUrl(prep[i].path, prep[i].token, blobs[i], { contentType: archivos[i].contentType });
+    if (error) throw new RemoteError(/size|large|exceed/i.test(error.message) ? 'imagen_grande' : error);
+  }
+  return api('POST', code, { accion: 'publicar', texto: text, media: prep.map((p, i) => ({ type: media[i].type, path: p.path, mime: archivos[i].contentType })) }, '/api/diario');
+}
+export const likePost = (code: string, id: string) => api('POST', code, { accion: 'like', id }, '/api/diario');
+export const commentPost = (code: string, id: string, texto: string) => api('POST', code, { accion: 'comentar', id, texto }, '/api/diario');
+export const deletePost = (id: string, code?: string) => api('POST', code, { accion: 'borrar', id }, '/api/diario');
+
+/* ── Google Fotos (solo admin) ── */
+export const googleCall = (accion: 'estado' | 'url' | 'sincronizar' | 'desconectar') => api('POST', undefined, { accion }, '/api/google');

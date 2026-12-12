@@ -7,7 +7,7 @@ import { HomeIntro } from './screens/intro';
 import { ProtoPanel } from './screens/proto';
 import { Stage, State, updProf, useStore } from './store';
 import { Prof, Status } from './data';
-import { answerHat, applyPhotos, chooseAvatar, fetchMine, fetchPhotos, fetchPublic, forgetCode, mergeProfs, REMOTE, setAttendance, takeCodeFromUrl, uploadPhoto } from './remote';
+import { answerHat, applyPhotos, chooseAvatar, commentPost, fetchDiary, likePost, mergeDiary, publishPost, fetchMine, fetchPhotos, fetchPublic, forgetCode, mergeProfs, REMOTE, setAttendance, takeCodeFromUrl, uploadPhoto } from './remote';
 import { SvgDefs } from './ui/art';
 
 // En qué pantalla debería estar un invitado según lo que dice la base.
@@ -24,14 +24,25 @@ export default function App() {
   const [s, set] = useStore();
   const [accepted, setAccepted] = useState(false);
   const [big, setBig] = useState(false);
-  const [admin, setAdmin] = useState(() => location.hash === '#admin');
+  const [admin, setAdmin] = useState(() => location.hash.startsWith('#admin'));
   const reduce = s.reduce || sysReduce();
-  const [intro, setIntro] = useState(() => s.stage === 'app' && s.tab === 'inicio' && location.hash !== '#admin');
+  const [intro, setIntro] = useState(() => s.stage === 'app' && s.tab === 'inicio' && !location.hash.startsWith('#admin'));
   const [introShown, setIntroShown] = useState(intro);
   const code = useRef(REMOTE ? takeCodeFromUrl() : undefined);
   const [mine, setMine] = useState<string>();
   const [notice, setNotice] = useState('');
   const photosUntil = useRef(0);
+  const diaryUntil = useRef(0);
+  // Diario compartido: se actualiza al abrirlo, cada minuto y después de cada acción.
+  const refreshDiary = async () => {
+    if (!REMOTE) return;
+    try {
+      const { posts, vence } = await fetchDiary(code.current);
+      const keep = Date.now() < diaryUntil.current - 10 * 60e3;
+      if (!keep) diaryUntil.current = vence;
+      set(st => ({ ...st, posts: mergeDiary(st.posts, posts, keep) }));
+    } catch { /* sin conexión: queda lo último cargado */ }
+  };
   // Fotos privadas: links temporales que se renuevan antes de vencer.
   const refreshPhotos = async (force = false) => {
     if (!REMOTE || (!force && Date.now() < photosUntil.current - 5 * 60e3)) return;
@@ -43,6 +54,8 @@ export default function App() {
   // Etapa 2: los datos compartidos vienen de Supabase.
   useEffect(() => {
     if (!REMOTE) return;
+    // Las publicaciones de demostración no se mezclan con el Diario real.
+    set(st => ({ ...st, posts: st.posts.filter(p => !/^d\d+$/.test(p.id) && !p.local) }));
     let alive = true, first = true;
     const sync = async () => {
       try {
@@ -60,6 +73,7 @@ export default function App() {
           return next;
         });
         await refreshPhotos();
+        await refreshDiary();
       } catch (e: any) { if (first) setNotice(e.message); }
       first = false;
     };
@@ -81,7 +95,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    const f = () => setAdmin(location.hash === '#admin');
+    const f = () => setAdmin(location.hash.startsWith('#admin'));
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
@@ -125,7 +139,16 @@ export default function App() {
   else if (s.stage === 'done') view = <Done reduce={reduce} onDone={() => { set(st => ({ ...updProf(st, me.id, { houseRevealed: true }), stage: 'app', tab: 'inicio', justArrived: me.id })); if (!reduce) { setIntro(true); setIntroShown(true); } }} />;
   else {
     const tabView = s.tab === 'diario'
-      ? <Diary me={me} profs={s.profs} posts={s.posts} setPosts={f => set(st => ({ ...st, posts: f(st.posts) }))} />
+      ? <Diary me={me} profs={s.profs} posts={s.posts} setPosts={f => set(st => ({ ...st, posts: f(st.posts) }))}
+          remote={REMOTE ? {
+            like: id => { likePost(code.current!, id).then(refreshDiary, (e: Error) => { setNotice(e.message); refreshDiary(); }); },
+            comment: (id, t) => { commentPost(code.current!, id, t).then(refreshDiary, (e: Error) => { setNotice(e.message); refreshDiary(); }); },
+            publish: async (text, media) => {
+              const r = await publishPost(code.current!, text, media);
+              setNotice(r.google ? 'Publicado en el Diario y sumado al álbum de Google Fotos.' : 'Publicado en el Diario del Claustro.');
+              diaryUntil.current = 0; await refreshDiary();
+            },
+          } : undefined} />
       : s.tab === 'perfil'
         ? <Profile me={me} reduce={s.reduce} onReduce={b => set(st => ({ ...st, reduce: b }))} onPhoto={async photo => {
           if (REMOTE) await uploadPhoto('selfie', me.id, photo, code.current);
@@ -141,7 +164,7 @@ export default function App() {
     view = (
       <div className="shell">
         <div key={s.tab} className="tab-fade">{tabView}</div>
-        <Nav tab={s.tab} onTab={tab => { if (tab === 'inicio' && s.tab !== 'inicio' && !reduce) { setIntro(true); setIntroShown(true); } else if (tab !== 'inicio') setIntroShown(false); set(st => ({ ...st, tab })); }} />
+        <Nav tab={s.tab} onTab={tab => { if (tab === 'inicio' && s.tab !== 'inicio' && !reduce) { setIntro(true); setIntroShown(true); } else if (tab !== 'inicio') setIntroShown(false); set(st => ({ ...st, tab })); if (tab === 'diario') refreshDiary(); }} />
         {intro && !reduce && <HomeIntro onDone={() => setIntro(false)} />}
         {big && <BigMap me={me} profs={s.profs} onClose={() => setBig(false)} />}
       </div>

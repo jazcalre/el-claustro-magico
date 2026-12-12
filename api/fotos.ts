@@ -4,41 +4,14 @@
 //  GET    → links temporales (1 h). Admin: todo. Invitado con código: sus dos imágenes + el avatar de los demás.
 //  POST   → sube una imagen { tipo: 'selfie' | 'cromo', profId, imagen: dataURL }. Selfie: su dueño o la admin. Cromo: solo la admin.
 //  DELETE → borra { tipo, profId }. Solo la admin.
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 
 const BUCKET = 'retratos';
 const MAX_BYTES = 4 * 1024 * 1024;
 const TTL = 60 * 60;
-const clean = (v?: string) => (v || '').replace(/[^\x21-\x7E]/g, '');
 
-type Who = { admin?: boolean; profId?: string };
 type Row = { id: string; selfie_path: string | null; cromo_path: string | null; avatar: string };
-
-export function makeClient(): SupabaseClient {
-  const url = clean(process.env.SUPABASE_URL) || clean(process.env.VITE_SUPABASE_URL);
-  const key = clean(process.env.SUPABASE_SECRET_KEY);
-  if (!url || !key) throw new Error('config');
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
-
-async function whoIs(sb: SupabaseClient, headers: Record<string, any>): Promise<Who> {
-  const auth = String(headers.authorization || '');
-  if (auth.startsWith('Bearer ')) {
-    const { data } = await sb.auth.getUser(auth.slice(7));
-    if (data?.user) {
-      const { data: a, error } = await sb.from('admins').select('user_id').eq('user_id', data.user.id).maybeSingle();
-      if (error) throw error;
-      if (a) return { admin: true };
-    }
-  }
-  const code = clean(String(headers['x-claustro-codigo'] || ''));
-  if (code) {
-    const { data, error } = await sb.from('profesores').select('id').eq('codigo', code).maybeSingle();
-    if (error) throw error;
-    if (data) return { profId: data.id };
-  }
-  return {};
-}
 
 const avatarPath = (r: Row) => (r.avatar === 'cromo' && r.cromo_path ? r.cromo_path : r.selfie_path);
 
@@ -110,13 +83,10 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    let body = req.body;
-    if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-    const out = await handle(makeClient(), req.method, req.headers || {}, body);
+    const out = await handle(makeClient(), req.method, req.headers || {}, parseBody(req));
     res.status(out.status).json(out.json);
   } catch (e: any) {
     console.error('fotos', e?.message || e);
-    const m = String(e?.message || '');
-    res.status(500).json({ error: m === 'config' ? 'falta_configuracion' : /permission denied/i.test(m) ? 'falta_permiso_base' : 'error_servidor' });
+    res.status(500).json({ error: errorCode(e) });
   }
 }
