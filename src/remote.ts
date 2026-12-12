@@ -66,7 +66,7 @@ const msg = (e: unknown): string => {
   if (t.includes('falta_configuracion')) return 'El guardado de fotos todavía no está configurado en el servidor.';
   if (t.includes('falta_permiso_base')) return 'El servidor no tiene permiso sobre la base: falta correr la última parte del SQL de la Etapa 4.';
   if (t.includes('imagen_grande')) return 'La imagen es demasiado pesada. Probá con otra.';
-  if (t.includes('sin_permiso')) return 'No tenés permiso para cambiar esa imagen.';
+  if (t.includes('sin_permiso')) return 'No tenés permiso para hacer eso. Abrí la web con tu enlace personal.';
   if (t.includes('google_sin_configurar')) return 'Falta cargar las claves de Google en Vercel.';
   if (t.includes('tipo_archivo')) return 'Ese tipo de archivo no se puede publicar. Probá con una foto o un video MP4/MOV.';
   if (t.includes('sin_confirmar')) return 'Primero tenés que aceptar tu nombramiento.';

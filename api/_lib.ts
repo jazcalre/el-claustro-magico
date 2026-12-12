@@ -13,22 +13,24 @@ export function makeClient(): SupabaseClient {
 
 /** Quién llama: la administradora (sesión de Supabase) o un invitado (código personal). */
 export async function whoIs(sb: SupabaseClient, headers: Record<string, any>): Promise<Who> {
+  // Puede ser las dos cosas a la vez (la admin probando con el enlace de un profe en el mismo navegador).
+  const who: Who = {};
   const auth = String(headers.authorization || '');
   if (auth.startsWith('Bearer ')) {
     const { data } = await sb.auth.getUser(auth.slice(7));
     if (data?.user) {
       const { data: a, error } = await sb.from('admins').select('user_id').eq('user_id', data.user.id).maybeSingle();
       if (error) throw error;
-      if (a) return { admin: true };
+      if (a) who.admin = true;
     }
   }
   const code = clean(String(headers['x-claustro-codigo'] || ''));
   if (code) {
     const { data, error } = await sb.from('profesores').select('id').eq('codigo', code).maybeSingle();
     if (error) throw error;
-    if (data) return { profId: data.id };
+    if (data) who.profId = data.id;
   }
-  return {};
+  return who;
 }
 
 export function errorCode(e: any): string {
