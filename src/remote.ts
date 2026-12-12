@@ -19,29 +19,13 @@ export function takeCodeFromUrl(): string | undefined {
     const c = u.searchParams.get('c');
     if (c) localStorage.setItem(CODE_KEY, c.trim());
     const code = localStorage.getItem(CODE_KEY) || undefined;
-    // El código queda en la dirección y en el manifiesto: así, al "Agregar a inicio",
-    // la app instalada (que en el celular tiene su propio almacenamiento) abre ya con tu cuenta.
+    // El código queda en la dirección: el manifiesto no fija start_url, así que al "Agregar a inicio"
+    // el celular guarda esta dirección completa y la app instalada (que tiene su propio almacenamiento) abre con tu cuenta.
     if (code && !location.hash.startsWith('#admin')) {
       if (u.searchParams.get('c') !== code) { u.searchParams.set('c', code); history.replaceState(null, '', u.pathname + u.search + u.hash); }
-      personalManifest(code);
     }
     return code;
   } catch { return undefined; }
-}
-function personalManifest(code: string) {
-  const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
-  if (!link) return;
-  const o = location.origin;
-  const m = {
-    name: 'El Claustro Mágico', short_name: 'Claustro', lang: 'es-AR', id: '/',
-    start_url: `${o}/?c=${encodeURIComponent(code)}`, scope: `${o}/`, display: 'standalone',
-    background_color: '#2a1a10', theme_color: '#2a1a10',
-    icons: [
-      { src: `${o}/icon-192.png`, sizes: '192x192', type: 'image/png' },
-      { src: `${o}/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-    ],
-  };
-  link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(m));
 }
 export const forgetCode = () => {
   try { localStorage.removeItem(CODE_KEY); const u = new URL(location.href); if (u.searchParams.has('c')) { u.searchParams.delete('c'); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch { }
