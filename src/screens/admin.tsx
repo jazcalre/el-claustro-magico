@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { adminFetch, adminSignIn, adminSignOut, isAdmin, mergeProfs, queueAdminUpdate, REMOTE } from '../remote';
+import { adminFetch, adminSignIn, adminSignOut, applyPhotos, deletePhoto, deletePost, fetchDiary, googleCall, downloadFrom, fetchPhotos, isAdmin, mergeProfs, queueAdminUpdate, REMOTE, uploadPhoto } from '../remote';
 import { DEFAULT_FOCUS, FRAME_NAMES, HAT_ANSWERS, HOUSE, HouseId, LABELS, Post, Prof, SIL_NAMES, Status } from '../data';
 import { shrinkImage, State } from '../store';
 import { Avatar, ProfFrame } from '../ui/avatar';
+import { saveBlob, tvCopy, tvSource } from '../tv';
 
 type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar';
 const ST: Record<Status, string> = { pendiente: 'Pendiente', confirmado: 'Confirmado', rechazado: 'No asistirá' };
@@ -24,7 +25,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
     if (REMOTE) { setSave({ ok: true, t: 'Guardando…' }); queueAdminUpdate(id, p, err => setSave(err ? { ok: false, t: err } : { ok: true, t: 'Cambios guardados en el Claustro.' })); }
   };
   const load = async () => {
-    try { const rows = await adminFetch(); set(st => ({ ...st, profs: mergeProfs(st.profs, rows) })); setOk(true); }
+    try { const rows = await adminFetch(); set(st => ({ ...st, profs: mergeProfs(st.profs, rows) })); setOk(true); await loadPhotos(); await loadDiary(); }
     catch (e: any) { setBad(true); setSave({ ok: false, t: e.message }); }
   };
   useEffect(() => { if (REMOTE) isAdmin().then(a => (a ? load() : undefined)).finally(() => setBusy(false)); }, []);
@@ -33,6 +34,45 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
     try { await adminSignIn(email.trim(), pw); await load(); }
     catch (e: any) { setBad(true); setSave({ ok: false, t: e.message }); }
     finally { setBusy(false); }
+  };
+  const loadDiary = async () => {
+    try { const { posts } = await fetchDiary(); set(st => ({ ...st, posts })); }
+    catch (e: any) { setSave({ ok: false, t: e.message }); }
+  };
+  const removePost = async (id: string) => {
+    if (!REMOTE) return set(st => ({ ...st, posts: st.posts.filter(x => x.id !== id) }));
+    try { await deletePost(id); set(st => ({ ...st, posts: st.posts.filter(x => x.id !== id) })); setSave({ ok: true, t: 'Publicación eliminada (también del álbum de Google Fotos, si estaba).' }); }
+    catch (e: any) { setSave({ ok: false, t: e.message }); }
+  };
+  const loadPhotos = async () => {
+    try { const { fotos } = await fetchPhotos(); set(st => ({ ...st, profs: applyPhotos(st.profs, fotos) })); }
+    catch (e: any) { setSave({ ok: false, t: e.message }); }
+  };
+  const putCromo = async (p: Prof, file: File) => {
+    const img = await shrinkImage(file, 900);
+    if (!REMOTE) return upd(p.id, { portrait: img, cromoFocus: p.cromoFocus || DEFAULT_FOCUS });
+    setSave({ ok: true, t: 'Subiendo cromo…' });
+    try {
+      await uploadPhoto('cromo', p.id, img);
+      if (!p.cromoFocus) upd(p.id, { cromoFocus: DEFAULT_FOCUS });
+      await loadPhotos(); setSave({ ok: true, t: `Cromo de ${p.name} guardado en el archivo privado.` });
+    } catch (e: any) { setSave({ ok: false, t: e.message }); }
+  };
+  const dropCromo = async (p: Prof) => {
+    if (!REMOTE) return upd(p.id, { portrait: undefined, avatar: 'selfie' });
+    try { await deletePhoto('cromo', p.id); set(st => ({ ...st, profs: st.profs.map(x => x.id === p.id ? { ...x, portrait: undefined, avatar: 'selfie' } : x) })); setSave({ ok: true, t: 'Cromo eliminado.' }); }
+    catch (e: any) { setSave({ ok: false, t: e.message }); }
+  };
+  const fileName = (p: Prof, kind: string) => `${p.label.replace('Prof. ', '')} - ${p.name} - ${kind}.jpg`.replace(/[\\/:*?"<>|]/g, '');
+  const download = async (url: string, name: string) => { try { await downloadFrom(url, name); } catch { setSave({ ok: false, t: 'No se pudo descargar. Recargá el panel y probá de nuevo.' }); } };
+  const tvName = (p: Prof) => `Claustro TV - ${p.label.replace('Prof. ', '')} - ${p.name}.jpg`.replace(/[\\/:*?"<>|]/g, '');
+  const tvOne = async (p: Prof) => { try { saveBlob(await tvCopy(p), tvName(p)); } catch (e: any) { setSave({ ok: false, t: e.message }); } };
+  const tvAll = async () => {
+    const list = s.profs.filter(p => tvSource(p));
+    if (!list.length) return setSave({ ok: false, t: 'Todavía no hay selfies ni cromos para armar copias.' });
+    setSave({ ok: true, t: `Generando ${list.length} copias para TV…` });
+    for (const p of list) { await tvOne(p); await new Promise(r => setTimeout(r, 500)); }
+    setSave({ ok: true, t: `Listo: ${list.length} copias descargadas. Subilas al álbum «Retratos de El Claustro Mágico» en Google Fotos.` });
   };
   const link = (code: string) => `${location.origin}/?c=${code}`;
   const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); setSave({ ok: true, t: 'Enlace copiado.' }); } catch { setSave({ ok: false, t: 'El navegador no permitió copiar.' }); } };
@@ -126,6 +166,12 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
 
       {tab === 'fotos' && (
         <section className="a-list">
+          <div className="a-card">
+            <h2>Copias para la TV</h2>
+            <p>Imagen de 1920×1080 con el retrato en su marco dorado, el nombre, la cátedra y la casa (solo si ya fue revelada). Usa el cromo si existe y, si no, la selfie.</p>
+            <p>Para verlas en la TV: descargalas y subilas a mano a un álbum de Google Fotos llamado <strong>Retratos de El Claustro Mágico</strong>. Esto no conecta nada con tu cuenta de Google.</p>
+            <button className="abtn primary" onClick={tvAll}>Descargar todas las copias para TV</button>
+          </div>
           {s.profs.map(p => {
             const f = p.cromoFocus || DEFAULT_FOCUS;
             return (
@@ -135,17 +181,19 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
                   <figure>
                     <span className="a-ph">{p.photo ? <img src={p.photo} alt={`Selfie original de ${p.name}`} /> : <span className="none">Sin selfie</span>}</span>
                     <figcaption>Selfie original</figcaption>
-                    <button className="abtn small" disabled title="Disponible al conectar Supabase">Descargar</button>
+                    {REMOTE && p.photo ? <button className="abtn small" onClick={() => download(p.photo!, fileName(p, 'selfie'))}>Descargar</button> : <button className="abtn small" disabled title="Disponible al conectar Supabase">Descargar</button>}
                   </figure>
                   <figure>
                     <span className="a-ph card">{p.portrait ? <img src={p.portrait} alt={`Cromo de ${p.name}`} /> : <span className="none">Sin cromo</span>}</span>
                     <figcaption>Cromo mágico</figcaption>
                     <label className="abtn small file">{p.portrait ? 'Reemplazar' : 'Cargar cromo'}
-                      <input type="file" accept="image/*" hidden onChange={async e => { const fl = e.target.files?.[0]; e.target.value = ''; if (fl) upd(p.id, { portrait: await shrinkImage(fl, 900), cromoFocus: p.cromoFocus || DEFAULT_FOCUS }); }} />
+                      <input type="file" accept="image/*" hidden onChange={async e => { const fl = e.target.files?.[0]; e.target.value = ''; if (fl) putCromo(p, fl); }} />
                     </label>
-                    {p.portrait && <button className="abtn small danger" onClick={() => upd(p.id, { portrait: undefined, avatar: 'selfie' })}>Quitar cromo</button>}
+                    {p.portrait && REMOTE && <button className="abtn small" onClick={() => download(p.portrait!, fileName(p, 'cromo'))}>Descargar</button>}
+                    {p.portrait && <button className="abtn small danger" onClick={() => dropCromo(p)}>Quitar cromo</button>}
                   </figure>
                 </div>
+                {tvSource(p) && <button className="abtn small" onClick={() => tvOne(p)}>Copia para TV</button>}
                 {p.portrait && (
                   <div className="a-focus">
                     <p><strong>Encuadre del cromo como avatar</strong> (para que el rostro quede centrado en los círculos y marcos)</p>
@@ -163,7 +211,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
               </div>
             );
           })}
-          <p className="proto-note">Prototipo: las imágenes quedan solo en este navegador. La descarga se habilita cuando las fotos estén en el almacenamiento privado de Supabase.</p>
+          <p className="proto-note">{REMOTE ? 'Las imágenes están en el archivo privado de Supabase. No tienen enlace público: el panel usa enlaces temporales que vencen en una hora.' : 'Prototipo: las imágenes quedan solo en este navegador. La descarga se habilita cuando las fotos estén en el almacenamiento privado de Supabase.'}</p>
         </section>
       )}
 
@@ -171,6 +219,8 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
 
       {tab === 'diario' && (
         <section className="a-list">
+          {REMOTE && <GooglePanel />}
+          {REMOTE && s.posts.length === 0 && <p className="info">Todavía no hay publicaciones en el Diario.</p>}
           {[...s.posts].sort((a, b) => b.t - a.t).map((post: Post) => (
             <div key={post.id} className="a-card a-post">
               {post.media[0] && post.media[0].type === 'image' && <img src={post.media[0].src} alt="" />}
@@ -182,7 +232,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
               {del === post.id ? (
                 <div className="a-confirm">
                   <span>¿Eliminar?</span>
-                  <button className="abtn small danger" onClick={() => { set(st => ({ ...st, posts: st.posts.filter(x => x.id !== post.id) })); setDel(undefined); }}>Sí, eliminar</button>
+                  <button className="abtn small danger" onClick={() => { removePost(post.id); setDel(undefined); }}>Sí, eliminar</button>
                   <button className="abtn small" onClick={() => setDel(undefined)}>No</button>
                 </div>
               ) : <button className="abtn small" onClick={() => setDel(post.id)}>Eliminar</button>}
@@ -249,5 +299,66 @@ function BulkLoad({ s, upd }: { s: State; upd: (id: string, p: Partial<Prof>) =>
         {!REMOTE && <p className="proto-note">Con Supabase, esta misma carga se guardará en la tabla de profesores para todos los invitados.</p>}
       </div>
     </section>
+  );
+}
+
+/* Conexión con Google Fotos: las fotos y videos del Diario se suman solos al álbum. */
+function GooglePanel() {
+  const [st, setSt] = useState<{ configurado: boolean; conectado: boolean; album: string; redirect: string }>();
+  const [msg, setMsg] = useState<{ ok: boolean; t: string }>();
+  const [busy, setBusy] = useState(false);
+  const refresh = () => googleCall('estado').then(setSt, (e: Error) => setMsg({ ok: false, t: e.message }));
+  useEffect(() => {
+    refresh();
+    const m = /^#admin-google-(\w[\w-]*)/.exec(location.hash);
+    if (m) {
+      const t: Record<string, { ok: boolean; t: string }> = {
+        ok: { ok: true, t: 'Google Fotos conectado. Se creó el álbum «El Claustro Mágico».' },
+        cancelado: { ok: false, t: 'Se canceló la autorización en Google.' },
+        vencido: { ok: false, t: 'La autorización tardó demasiado. Probá de nuevo.' },
+        'sin-permiso': { ok: false, t: 'Google no entregó el permiso permanente. Probá de nuevo desde «Conectar».' },
+        error: { ok: false, t: 'Algo falló al conectar con Google. Revisá las claves en Vercel y la dirección autorizada.' },
+        'error-clave': { ok: false, t: 'Google rechazó las claves: revisá que GOOGLE_CLIENT_SECRET en Vercel sea el del mismo cliente que GOOGLE_CLIENT_ID (y hacé Redeploy).' },
+        'error-api': { ok: false, t: 'Google no dejó crear el álbum: activá «Photos Library API» en Google Cloud (APIs y servicios → Biblioteca) y volvé a conectar.' },
+        'error-google': { ok: false, t: 'Google Fotos respondió con un error al crear el álbum. Esperá unos minutos y volvé a conectar.' },
+        'error-config': { ok: false, t: 'Faltan claves en Vercel (Supabase o Google) para la versión de prueba.' },
+        'error-base': { ok: false, t: 'No se pudo guardar la conexión en Supabase. Puede faltar el permiso de la tabla google_conexion.' },
+      };
+      setMsg(t[m[1]] || t.error);
+      try { history.replaceState(null, '', location.pathname + location.search + '#admin'); } catch { }
+    }
+  }, []);
+  const run = async (accion: 'url' | 'sincronizar' | 'desconectar') => {
+    setBusy(true); setMsg(undefined);
+    try {
+      const r = await googleCall(accion);
+      if (accion === 'url') { location.href = r.url; return; }
+      setMsg({ ok: true, t: accion === 'sincronizar' ? `Listo: ${r.subidas} archivo(s) sumados al álbum.` : 'Conexión con Google Fotos eliminada.' });
+      refresh();
+    } catch (e: any) { setMsg({ ok: false, t: e.message }); }
+    setBusy(false);
+  };
+  return (
+    <div className="a-card">
+      <h2>Google Fotos</h2>
+      {!st ? <p className="info">Consultando…</p> : !st.configurado ? (
+        <p>Falta configurar Google en Vercel (<code>GOOGLE_CLIENT_ID</code> y <code>GOOGLE_CLIENT_SECRET</code>). En Google Cloud, la dirección autorizada tiene que ser exactamente: <code className="a-link">{st.redirect}</code></p>
+      ) : st.conectado ? (
+        <>
+          <p>Conectado. Cada foto o video nuevo del Diario se suma solo al álbum <strong>{st.album}</strong>, y sale del álbum si borrás la publicación.</p>
+          <div className="a-confirm">
+            <button className="abtn" disabled={busy} onClick={() => run('sincronizar')}>Subir lo que falte</button>
+            <button className="abtn danger" disabled={busy} onClick={() => run('desconectar')}>Desconectar</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>Conectá tu cuenta para que las fotos y videos del Diario se sumen solos al álbum <strong>{st.album}</strong>. El permiso solo deja <em>agregar</em> y ordenar lo que sube esta app: no puede ver ni borrar el resto de tus fotos.</p>
+          <p className="proto-note">Dirección autorizada para Google Cloud: <code className="a-link">{st.redirect}</code></p>
+          <button className="abtn primary" disabled={busy} onClick={() => run('url')}>Conectar Google Fotos</button>
+        </>
+      )}
+      {msg && <p className={msg.ok ? 'ok-msg' : 'error left'} role="status">{msg.t}</p>}
+    </div>
   );
 }

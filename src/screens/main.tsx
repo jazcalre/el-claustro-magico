@@ -1,3 +1,4 @@
+import { REMOTE } from '../remote';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EVENT_TIME, HAT_ANSWERS, HOUSE, MOTTO, Post, Prof, WHATSAPP } from '../data';
@@ -188,13 +189,19 @@ function PostCard({ post, profs, me, onLike, onComment }: { post: Post; profs: P
   );
 }
 
-function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'id'>) => void; onClose: () => void }) {
+function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'id'>) => Promise<void> | void; onClose: () => void }) {
   const [text, setText] = useState('');
   const [media, setMedia] = useState<Post['media']>([]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
   const inp = useRef<HTMLInputElement>(null);
   const cam = useRef<HTMLInputElement>(null);
+  const publish = async () => {
+    setErr(''); setSending(true);
+    try { await onPost({ by: me.id, media, text: text.trim(), ago: 'Recién', t: Date.now(), likes: [], comments: [], local: !REMOTE }); }
+    catch (x) { setErr((x as Error).message); setSending(false); }
+  };
   const add = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
@@ -219,7 +226,7 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
         <div className="sm-bar">
           <button className="link" onClick={onClose}>Cancelar</button>
           <strong>Nueva publicación</strong>
-          <button className="link strong" disabled={busy || (!text.trim() && !media.length)} onClick={() => onPost({ by: me.id, media, text: text.trim(), ago: 'Recién', t: Date.now(), likes: [], comments: [], local: true })}>Publicar</button>
+          <button className="link strong" disabled={busy || sending || (!text.trim() && !media.length)} onClick={publish}>{sending ? 'Publicando…' : 'Publicar'}</button>
         </div>
         <div className="sm-row"><Avatar p={me} size={40} /><textarea value={text} onChange={e => setText(e.target.value)} placeholder="¿Qué está pasando en el Claustro?" aria-label="Texto de la publicación" rows={4} /></div>
         {media.length > 0 && <div className="sm-thumbs">{media.map((m, i) => (
@@ -227,6 +234,7 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
             <button aria-label="Quitar" onClick={() => setMedia(x => x.filter((_, j) => j !== i))}><Icon name="close" /></button></div>
         ))}</div>}
         {busy && <p className="info">Preparando archivos…</p>}
+        {sending && <p className="info" role="status">Enviando al Diario del Claustro…</p>}
         {err && <p className="error" role="alert">{err}</p>}
         <div className="sm-tools">
           <button className="btn small ghost" onClick={() => cam.current?.click()}>Cámara</button>
@@ -234,13 +242,14 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
         </div>
         <input ref={inp} type="file" accept="image/*,video/*" multiple hidden onChange={add} />
         <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={add} />
-        <p className="proto-note">Prototipo: lo que publiques queda solo en este dispositivo hasta que conectemos la base de datos. Videos de hasta 15 segundos.</p>
+        <p className="proto-note">{REMOTE ? 'Lo que publiques lo ve todo el Claustro. Las fotos y videos se guardan en el archivo privado. Videos de hasta 15 segundos.' : 'Prototipo: lo que publiques queda solo en este dispositivo hasta que conectemos la base de datos. Videos de hasta 15 segundos.'}</p>
       </div>
     </div>
   );
 }
 
-export function Diary({ me, profs, posts, setPosts }: { me: Prof; profs: Prof[]; posts: Post[]; setPosts: (f: (p: Post[]) => Post[]) => void }) {
+export interface DiaryRemote { like: (id: string) => void; comment: (id: string, t: string) => void; publish: (text: string, media: Post['media']) => Promise<void> }
+export function Diary({ me, profs, posts, setPosts, remote }: { me: Prof; profs: Prof[]; posts: Post[]; setPosts: (f: (p: Post[]) => Post[]) => void; remote?: DiaryRemote }) {
   const [compose, setCompose] = useState(false);
   const sorted = [...posts].sort((a, b) => b.t - a.t);
   const others = profs.filter(p => p.id !== me.id);
@@ -262,25 +271,31 @@ export function Diary({ me, profs, posts, setPosts }: { me: Prof; profs: Prof[];
       <div className="feed">
         {sorted.map(post => (
           <PostCard key={post.id} post={post} profs={profs} me={me}
-            onLike={() => setPosts(ps => ps.map(x => x.id === post.id ? { ...x, likes: x.likes.includes(me.id) ? x.likes.filter(i => i !== me.id) : [...x.likes, me.id] } : x))}
-            onComment={t => setPosts(ps => ps.map(x => x.id === post.id ? { ...x, comments: [...x.comments, { by: me.id, text: t }] } : x))} />
+            onLike={() => { setPosts(ps => ps.map(x => x.id === post.id ? { ...x, likes: x.likes.includes(me.id) ? x.likes.filter(i => i !== me.id) : [...x.likes, me.id] } : x)); remote?.like(post.id); }}
+            onComment={t => { setPosts(ps => ps.map(x => x.id === post.id ? { ...x, comments: [...x.comments, { by: me.id, text: t }] } : x)); remote?.comment(post.id, t); }} />
         ))}
-        <p className="proto-note center">Publicaciones ficticias de demostración. Las fotos son recortes de las referencias visuales.</p>
+        {remote && sorted.length === 0 && <p className="info center">Todavía no hay publicaciones. ¡Estrená el Diario del Claustro!</p>}
+        {!remote && <p className="proto-note center">Publicaciones ficticias de demostración. Las fotos son recortes de las referencias visuales.</p>}
       </div>
-      {compose && <Composer me={me} onClose={() => setCompose(false)} onPost={p => { setPosts(ps => [{ ...p, id: 'l' + Date.now() }, ...ps]); setCompose(false); }} />}
+      {compose && <Composer me={me} onClose={() => setCompose(false)} onPost={async p => {
+        if (remote) await remote.publish(p.text, p.media);
+        else setPosts(ps => [{ ...p, id: 'l' + Date.now() }, ...ps]);
+        setCompose(false);
+      }} />}
     </main>
   );
 }
 
-export function Profile({ me, reduce, onPhoto, onReduce, onAvatar }: { me: Prof; reduce: boolean; onPhoto: (s: string) => void; onReduce: (b: boolean) => void; onAvatar: (a: 'selfie' | 'cromo') => void }) {
+export function Profile({ me, reduce, onPhoto, onReduce, onAvatar }: { me: Prof; reduce: boolean; onPhoto: (s: string) => Promise<void> | void; onReduce: (b: boolean) => void; onAvatar: (a: 'selfie' | 'cromo') => void }) {
   const inp = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<'' | 'loading' | 'ok' | 'error'>('');
+  const [errMsg, setErrMsg] = useState('');
   const h = HOUSE[me.house];
   const change = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
     setState('loading');
-    try { onPhoto(await shrinkImage(f)); setState('ok'); } catch { setState('error'); }
+    try { await onPhoto(await shrinkImage(f)); setState('ok'); } catch (x) { setErrMsg((x as Error).message || 'No pudimos leer esa imagen.'); setState('error'); }
   };
   return (
     <main className="page profile">
@@ -289,8 +304,8 @@ export function Profile({ me, reduce, onPhoto, onReduce, onAvatar }: { me: Prof;
       <p className="pf-label">{me.label}</p>
       <input ref={inp} type="file" accept="image/*" hidden onChange={change} />
       <button className="btn small ghost" onClick={() => inp.current?.click()}>{state === 'loading' ? 'Revelando…' : me.photo ? 'Cambiar mi fotografía' : 'Agregar mi fotografía'}</button>
-      {state === 'ok' && <p className="info" role="status">Fotografía actualizada en este dispositivo.{avatarOf(me)?.kind === 'cromo' ? ' Seguís usando tu cromo como imagen de perfil.' : ''}</p>}
-      {state === 'error' && <p className="error" role="alert">No pudimos leer esa imagen.</p>}
+      {state === 'ok' && <p className="info" role="status">{REMOTE ? 'Fotografía guardada en el Claustro.' : 'Fotografía actualizada en este dispositivo.'}{avatarOf(me)?.kind === 'cromo' ? ' Seguís usando tu cromo como imagen de perfil.' : ''}</p>}
+      {state === 'error' && <p className="error" role="alert">{errMsg}</p>}
       <dl className="pf-facts">
         <div><dt>Estado</dt><dd><span className="pill ok">Nombramiento confirmado</span></dd></div>
         <div><dt>Casa</dt><dd>{me.houseRevealed ? <span className="pf-house"><Crest house={me.house} size={30} /> {h.name}</span> : 'Aún sin revelar'}</dd></div>

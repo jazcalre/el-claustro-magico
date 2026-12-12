@@ -40,3 +40,16 @@ npm run build:artifact  # un solo HTML para la vista previa en Claude → dist-a
 - Sin esas variables la app funciona como prototipo local (así se arma la vista previa de Claude).
 - Cada invitado entra con su enlace personal `/?c=CODIGO` (después irá grabado en el NFC). Sin código puede mirar la galería pero no responder por nadie.
 - Selfies, cromos y Diario siguen guardándose solo en el navegador hasta las Etapas 4 y 5.
+
+## Etapa 4: selfies y cromos privados
+
+- `supabase/02-etapa4-fotos.sql`: depósito privado `retratos`, columnas de fotos/avatar y función `elegir_avatar`.
+- `api/fotos.ts`: función de Vercel que sube, borra y entrega links temporales (1 h). Necesita la variable **`SUPABASE_SECRET_KEY`** (tipo Secret, sin prefijo `VITE_`), que solo existe en Vercel.
+- Invitados: suben solo su selfie (con su código). Admin: cromos, descargas y todo lo demás.
+
+## Etapa 5: Diario compartido + Google Fotos
+
+- `supabase/03-etapa5-diario.sql`: publicaciones, me gusta, comentarios, depósito privado `diario` (50 MB por archivo) y tabla `google_conexion`.
+- `api/diario.ts`: feed con links temporales, subida directa de archivos (permiso por archivo), me gusta, comentarios y borrado (autor o admin).
+- `api/google.ts` + `api/_google.ts`: conexión OAuth con Google Fotos (permisos `photoslibrary.appendonly` y `photoslibrary.edit.appcreateddata`). Cada foto/video nuevo del Diario se suma al álbum «El Claustro Mágico»; al borrar la publicación sale del álbum.
+- Variables en Vercel: `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (Secret). La dirección autorizada en Google Cloud es `https://<dominio>/api/google` (el panel de admin la muestra).

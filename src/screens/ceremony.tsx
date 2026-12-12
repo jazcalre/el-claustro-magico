@@ -1,3 +1,4 @@
+import { REMOTE } from '../remote';
 import React, { useEffect, useRef, useState } from 'react';
 import { HAT_ANSWERS, HAT_LINES, HAT_QUESTION, HOUSE, Prof } from '../data';
 import { shrinkImage } from '../store';
@@ -67,9 +68,9 @@ export function Sorting({ p, reduce, onAnswer, onContinue }: { p: Prof; reduce: 
   );
 }
 
-export function PortraitStep({ p, onSave, onSkip }: { p: Prof; onSave: (photo: string) => void; onSkip: () => void }) {
+export function PortraitStep({ p, onSave, onSkip }: { p: Prof; onSave: (photo: string) => Promise<void> | void; onSkip: () => void }) {
   const [img, setImg] = useState<string | undefined>(p.photo);
-  const [state, setState] = useState<'idle' | 'loading' | 'error' | 'sending'>('idle');
+  const [state, setState] = useState<'idle' | 'loading' | 'error' | 'sending' | 'upload-error'>('idle');
   const [err, setErr] = useState('');
   const cam = useRef<HTMLInputElement>(null);
   const gal = useRef<HTMLInputElement>(null);
@@ -81,7 +82,12 @@ export function PortraitStep({ p, onSave, onSkip }: { p: Prof; onSave: (photo: s
     try { setImg(await shrinkImage(f)); setState('idle'); }
     catch (x) { setErr((x as Error).message); setState('error'); }
   };
-  const send = () => { if (!img) return; setState('sending'); setTimeout(() => onSave(img), 900); };
+  const send = async () => {
+    if (!img) return;
+    setState('sending');
+    try { await new Promise(r => setTimeout(r, 900)); await onSave(img); }
+    catch (x) { setErr((x as Error).message); setState('upload-error'); }
+  };
   return (
     <main className="page portrait-page">
       <header className="pg-head">
@@ -96,6 +102,7 @@ export function PortraitStep({ p, onSave, onSkip }: { p: Prof; onSave: (photo: s
       <input ref={cam} type="file" accept="image/*" capture="user" hidden onChange={onFile} />
       <input ref={gal} type="file" accept="image/*" hidden onChange={onFile} />
       {state === 'error' && <p className="error" role="alert">{err} Probá con otra foto.</p>}
+      {state === 'upload-error' && <p className="error" role="alert">{err}</p>}
       {!img ? (
         <div className="stack-btns">
           <button className="btn primary" onClick={() => cam.current?.click()}>Sacar selfie</button>
@@ -109,7 +116,7 @@ export function PortraitStep({ p, onSave, onSkip }: { p: Prof; onSave: (photo: s
         </div>
       )}
       <p className="info">Con esta foto, el Claustro creará tu <strong>cromo mágico personalizado</strong>.</p>
-      <p className="proto-note center">Prototipo: la foto se guarda solo en este navegador. Todavía no se envía a ningún servidor.</p>
+      <p className="proto-note center">{REMOTE ? 'Tu foto se guarda en el archivo privado del Claustro: no tiene enlace público y solo la ven el cuerpo docente y la organización.' : 'Prototipo: la foto se guarda solo en este navegador. Todavía no se envía a ningún servidor.'}</p>
       {!img && <button className="link center-link" onClick={onSkip}>Lo haré más tarde</button>}
     </main>
   );
