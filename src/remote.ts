@@ -89,7 +89,13 @@ export async function answerHat(code: string, answer: number): Promise<HouseId> 
 /* ── Administración ── */
 export async function adminSignIn(email: string, password: string) {
   const { error } = await sb!.auth.signInWithPassword({ email, password });
-  if (error) throw new Error('Email o contraseña incorrectos.');
+  if (error) {
+    const t = error.message || '';
+    if (/invalid login credentials/i.test(t)) throw new Error('Email o contraseña incorrectos (Supabase no reconoce esa combinación).');
+    if (/not confirmed/i.test(t)) throw new Error('Tu usuario todavía no está confirmado en Supabase: recrealo con «Auto Confirm User».');
+    if (/api key|apikey/i.test(t)) throw new Error('La clave de Supabase cargada en Vercel no es válida.');
+    throw new Error(`Supabase respondió: ${t}`);
+  }
   if (!(await isAdmin())) { await sb!.auth.signOut(); throw new Error('Esta cuenta no tiene permisos de administración.'); }
 }
 export async function isAdmin(): Promise<boolean> {
