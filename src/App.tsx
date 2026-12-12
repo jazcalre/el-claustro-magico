@@ -24,6 +24,7 @@ export default function App() {
   const [s, set] = useStore();
   const [accepted, setAccepted] = useState(false);
   const [big, setBig] = useState(false);
+  const [staff, setStaff] = useState(false);
   const [admin, setAdmin] = useState(() => location.hash.startsWith('#admin'));
   const reduce = s.reduce || sysReduce();
   const [intro, setIntro] = useState(() => s.stage === 'app' && s.tab === 'inicio' && !location.hash.startsWith('#admin'));
@@ -100,7 +101,7 @@ export default function App() {
     return () => removeEventListener('hashchange', f);
   }, []);
   useEffect(() => { document.documentElement.classList.toggle('rm', reduce); }, [reduce]);
-  useEffect(() => { window.scrollTo(0, 0); }, [s.stage, s.tab, admin]);
+  useEffect(() => { window.scrollTo(0, 0); }, [s.stage, s.tab, admin, staff]);
   useEffect(() => {
     if (!s.justArrived) return;
     const t = setTimeout(() => set(st => ({ ...st, justArrived: undefined })), 6000);
@@ -160,8 +161,8 @@ export default function App() {
           set(st => updProf(st, me.id, { avatar }));
           if (REMOTE) chooseAvatar(code.current!, avatar).then(() => refreshPhotos(true), (e: Error) => { set(st => updProf(st, me.id, { avatar: prev })); setNotice(e.message); });
         }} />
-        : <Home me={me} profs={s.profs} started={s.eventStarted} arrived={s.justArrived} onBig={() => setBig(true)} intro={introShown && !reduce} />;
-    view = (
+        : <Home me={me} profs={s.profs} started={s.eventStarted} arrived={s.justArrived} onBig={() => setBig(true)} onStaff={() => setStaff(true)} intro={introShown && !reduce} />;
+    view = staff ? <Gallery profs={s.profs} me={s.me} view onBack={() => setStaff(false)} onOpen={() => { }} /> : (
       <div className="shell">
         <div key={s.tab} className="tab-fade">{tabView}</div>
         <Nav tab={s.tab} onTab={tab => { if (tab === 'inicio' && s.tab !== 'inicio' && !reduce) { setIntro(true); setIntroShown(true); } else if (tab !== 'inicio') setIntroShown(false); set(st => ({ ...st, tab })); if (tab === 'diario') refreshDiary(); }} />

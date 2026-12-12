@@ -537,3 +537,5 @@ p{margin:0}
 .code-access p{margin:0 0 10px;font-size:15px}
 .ca-row{display:flex;gap:8px}
 .ca-row input{flex:1;min-width:0;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid rgba(90,50,20,.4);background:#fffaf0;font-size:16px}
+.mc-count .mc-staff{margin-left:auto;min-height:40px;white-space:nowrap}
+.gallery.view .stamp{top:57%;font-size:11px;padding:1px 5px}

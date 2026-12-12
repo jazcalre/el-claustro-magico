@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ADDRESS, MAPS_URL, Prof } from '../data';
+import { ADDRESS, HOUSE, MAPS_URL, Prof } from '../data';
 import { REMOTE, saveCodeFrom } from '../remote';
 import { Flourish, Seal, Trail } from '../ui/art';
 import { ProfFrame } from '../ui/avatar';
@@ -53,23 +53,24 @@ export function Welcome({ onNext, reduce }: { onNext: () => void; reduce: boolea
   );
 }
 
-export function Gallery({ profs, me, onOpen, onBack, askCode = false }: { profs: Prof[]; me?: string; onOpen: (id: string) => void; onBack: () => void; askCode?: boolean }) {
-  const [sel, setSel] = useState<string | undefined>(me);
+export function Gallery({ profs, me, onOpen, onBack, askCode = false, view = false }: { profs: Prof[]; me?: string; onOpen: (id: string) => void; onBack: () => void; askCode?: boolean; view?: boolean }) {
+  const [sel, setSel] = useState<string | undefined>(view ? undefined : me);
+  const nConf = profs.filter(x => x.status === 'confirmado').length;
   const [toast, setToast] = useState('');
   const p = profs.find(x => x.id === sel);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2600); return () => clearTimeout(t); }, [toast]);
   return (
-    <main className="page gallery">
+    <main className={"page gallery" + (view ? " view" : "")}>
       <header className="pg-head">
-        <button className="link back" onClick={onBack}>Volver al pergamino</button>
+        <button className="link back" onClick={onBack}>{view ? 'Volver al inicio' : 'Volver al pergamino'}</button>
         <Flourish />
         <h1>El cuerpo docente</h1>
-        <p>Nueve retratos esperan a su dueño. Tocá el tuyo para abrir tu expediente.</p>
+        <p>{view ? `${nConf} de ${profs.length} profesores confirmados. Tocá un retrato para ver su expediente.` : 'Nueve retratos esperan a su dueño. Tocá el tuyo para abrir tu expediente.'}</p>
       </header>
       {askCode && <CodeAccess />}
       <div className="grid" role="list">
         {profs.map((x, i) => {
-          const taken = x.status !== 'pendiente' && x.id !== me;
+          const taken = !view && x.status !== 'pendiente' && x.id !== me;
           return (
             <button key={x.id} role="listitem" className={'prof' + (sel === x.id ? ' on' : '') + (sel && sel !== x.id ? ' dim' : '') + (taken ? ' taken' : '')}
               style={{ animationDelay: `${0.08 * i}s` }} aria-pressed={sel === x.id}
@@ -99,10 +100,13 @@ export function Gallery({ profs, me, onOpen, onBack, askCode = false }: { profs:
             <dl className="d-meta">
               <div><dt>Cátedra</dt><dd>{p.label.replace('Prof. ', '')}</dd></div>
               <div><dt>Estado</dt><dd>{p.status === 'confirmado' ? 'Nombramiento aceptado' : p.status === 'rechazado' ? 'No podrá asistir' : 'Pendiente de aceptación'}</dd></div>
+              {view && <div><dt>Casa</dt><dd>{p.houseRevealed ? HOUSE[p.house].name : 'Aún sin revelar'}</dd></div>}
             </dl>
+            {view ? <button className="btn ghost" onClick={() => setSel(undefined)}>Cerrar</button> : <>
             <button className="btn primary" onClick={() => onOpen(p.id)}>Abrir mi nombramiento</button>
             <button className="btn ghost" onClick={() => setSel(undefined)}>No soy yo</button>
-            <p className="proto-note">{REMOTE ? 'Solo tu enlace personal (el de tu tarjeta) puede abrir tu nombramiento: nadie más puede responder por vos.' : 'En la versión real, tu enlace NFC personal confirma que este retrato es tuyo y nadie más puede responder por vos.'}</p>
+            </>}
+            {!view && <p className="proto-note">{REMOTE ? 'Solo tu enlace personal (el de tu tarjeta) puede abrir tu nombramiento: nadie más puede responder por vos.' : 'En la versión real, tu enlace NFC personal confirma que este retrato es tuyo y nadie más puede responder por vos.'}</p>}
           </div>
         </div>
       )}

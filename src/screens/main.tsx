@@ -37,7 +37,7 @@ function Countdown({ started }: { started: boolean }) {
   );
 }
 
-export function Home({ me, profs, started, arrived, onBig, intro = false }: { me: Prof; profs: Prof[]; started: boolean; arrived?: string; onBig: () => void; intro?: boolean }) {
+export function Home({ me, profs, started, arrived, onBig, onStaff, intro = false }: { me: Prof; profs: Prof[]; started: boolean; arrived?: string; onBig: () => void; onStaff: () => void; intro?: boolean }) {
   const [picked, setPicked] = useState<Prof | undefined>();
   const n = profs.filter(p => p.status === 'confirmado').length;
   return (
@@ -59,6 +59,7 @@ export function Home({ me, profs, started, arrived, onBig, intro = false }: { me
         <div className="mc-count">
           <div className="dots" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <svg key={i} viewBox="0 0 10 24" className={i < n ? 'on' : ''}><use href="#fp" /></svg>)}</div>
           <p><strong>{n} de 9</strong> profesores confirmados</p>
+          <button className="btn small ghost mc-staff" onClick={onStaff}>Ver retratos</button>
         </div>
         <div className="map-box">
           <ConfluenciaMap profs={profs} me={me.id} animate={arrived} onPick={setPicked} picked={picked?.id} delay={intro ? 1.9 : 0} />
