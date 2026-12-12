@@ -318,6 +318,11 @@ function GooglePanel() {
         vencido: { ok: false, t: 'La autorización tardó demasiado. Probá de nuevo.' },
         'sin-permiso': { ok: false, t: 'Google no entregó el permiso permanente. Probá de nuevo desde «Conectar».' },
         error: { ok: false, t: 'Algo falló al conectar con Google. Revisá las claves en Vercel y la dirección autorizada.' },
+        'error-clave': { ok: false, t: 'Google rechazó las claves: revisá que GOOGLE_CLIENT_SECRET en Vercel sea el del mismo cliente que GOOGLE_CLIENT_ID (y hacé Redeploy).' },
+        'error-api': { ok: false, t: 'Google no dejó crear el álbum: activá «Photos Library API» en Google Cloud (APIs y servicios → Biblioteca) y volvé a conectar.' },
+        'error-google': { ok: false, t: 'Google Fotos respondió con un error al crear el álbum. Esperá unos minutos y volvé a conectar.' },
+        'error-config': { ok: false, t: 'Faltan claves en Vercel (Supabase o Google) para la versión de prueba.' },
+        'error-base': { ok: false, t: 'No se pudo guardar la conexión en Supabase. Puede faltar el permiso de la tabla google_conexion.' },
       };
       setMsg(t[m[1]] || t.error);
       try { history.replaceState(null, '', location.pathname + location.search + '#admin'); } catch { }

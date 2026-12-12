@@ -49,8 +49,16 @@ export default async function handler(req: any, res: any) {
     const out = await handlePost(sb, req.headers || {}, parseBody(req));
     res.status(out.status).json(out.json);
   } catch (e: any) {
-    console.error('google', e?.message || e);
-    if (req.method === 'GET') { res.statusCode = 302; res.setHeader('Location', '/#admin-google-error'); return res.end(); }
+    const m = String(e?.message || e);
+    console.error('google', m);
+    if (req.method === 'GET') {
+      // Motivo concreto (sin datos privados) para que el panel diga qué revisar.
+      const why = m.startsWith('google_token') ? 'error-clave'
+        : /google_api 403/.test(m) ? 'error-api'
+        : m.startsWith('google_api') ? 'error-google'
+        : m === 'config' ? 'error-config' : 'error-base';
+      res.statusCode = 302; res.setHeader('Location', `/#admin-google-${why}`); return res.end();
+    }
     res.status(500).json({ error: errorCode(e) });
   }
 }
