@@ -115,8 +115,8 @@ export default function App() {
 
   let view: React.ReactNode;
   if (admin) view = <Admin s={s} set={set} onExit={exitAdmin} />;
-  else if (s.stage === 'welcome') view = <Welcome reduce={reduce} onNext={() => go('gallery')} />;
-  else if (s.stage === 'gallery' || !me) view = <Gallery profs={s.profs} me={s.me} askCode={REMOTE && !mine} onBack={() => go('welcome')} onOpen={openProf} />;
+  else if (s.stage === 'welcome') view = <Welcome reduce={reduce} onNext={() => REMOTE && mine ? set(st => ({ ...st, me: mine, stage: 'confirm' })) : go('gallery')} />;
+  else if (s.stage === 'gallery' || !me) view = <Gallery profs={s.profs} me={s.me} onBack={() => go('welcome')} onOpen={openProf} />;
   else if (s.stage === 'confirm')
     view = accepted
       ? <Accepted p={me} reduce={reduce} onDone={() => { setAccepted(false); go('sorting'); }} />

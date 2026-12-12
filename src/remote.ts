@@ -43,13 +43,6 @@ function personalManifest(code: string) {
   };
   link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(m));
 }
-/** Guarda el código a partir del enlace personal pegado (o el código solo). Devuelve false si no parece válido. */
-export function saveCodeFrom(text: string): boolean {
-  const m = /(?:[?&]c=)?([0-9a-f]{32})/i.exec(text.trim());
-  if (!m) return false;
-  try { localStorage.setItem(CODE_KEY, m[1].toLowerCase()); } catch { return false; }
-  return true;
-}
 export const forgetCode = () => {
   try { localStorage.removeItem(CODE_KEY); const u = new URL(location.href); if (u.searchParams.has('c')) { u.searchParams.delete('c'); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch { }
 };
