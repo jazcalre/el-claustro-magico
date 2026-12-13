@@ -9,6 +9,11 @@ import { Stage, State, updProf, useStore } from './store';
 import { Prof, Status } from './data';
 import { answerHat, applyPhotos, chooseAvatar, commentPost, fetchDiary, likePost, mergeDiary, publishPost, fetchMine, fetchPhotos, fetchPublic, forgetCode, mergeProfs, REMOTE, setAttendance, takeCodeFromUrl, uploadPhoto } from './remote';
 import { SvgDefs } from './ui/art';
+import { Copa } from './copa/Copa';
+import { GranComedor } from './copa/Ceremonia';
+
+const PATH = location.pathname.replace(/\/+$/, '');
+export default function Root() { return PATH === '/gran-comedor' ? <GranComedor /> : <App />; }
 
 // En qué pantalla debería estar un invitado según lo que dice la base.
 function stageFor(p: Prof, cur: Stage): Stage {
@@ -20,12 +25,13 @@ function stageFor(p: Prof, cur: Stage): Stage {
 
 const sysReduce = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
-export default function App() {
+function App() {
   const [s, set] = useStore();
   const [accepted, setAccepted] = useState(false);
   const [big, setBig] = useState(false);
   const [staff, setStaff] = useState(false);
-  const [admin, setAdmin] = useState(() => location.hash.startsWith('#admin'));
+  const [admin, setAdmin] = useState(() => location.hash.startsWith('#admin') || PATH === '/admin/ceremonia');
+  const [copaOpen, setCopaOpen] = useState<string>();
   const reduce = s.reduce || sysReduce();
   const [intro, setIntro] = useState(() => s.stage === 'app' && s.tab === 'inicio' && !location.hash.startsWith('#admin'));
   const [introShown, setIntroShown] = useState(intro);
@@ -111,10 +117,10 @@ export default function App() {
   const me = s.profs.find(p => p.id === s.me);
   const go = (stage: typeof s.stage) => set(st => ({ ...st, stage }));
   const openAdmin = () => { try { location.hash = 'admin'; } catch { } setAdmin(true); };
-  const exitAdmin = () => { try { history.replaceState(null, '', location.pathname + location.search); } catch { } setAdmin(false); };
+  const exitAdmin = () => { try { history.replaceState(null, '', (PATH === '/admin/ceremonia' ? '/' : location.pathname) + location.search); } catch { } setAdmin(false); };
 
   let view: React.ReactNode;
-  if (admin) view = <Admin s={s} set={set} onExit={exitAdmin} />;
+  if (admin) view = <Admin s={s} set={set} onExit={exitAdmin} initialTab={PATH === '/admin/ceremonia' ? 'ceremonia' : undefined} />;
   else if (s.stage === 'welcome') view = <Welcome reduce={reduce} onNext={() => REMOTE && mine ? set(st => ({ ...st, me: mine, stage: 'confirm' })) : go('gallery')} />;
   else if (s.stage === 'gallery' || !me) view = <Gallery profs={s.profs} me={s.me} onBack={() => go('welcome')} onOpen={openProf} />;
   else if (s.stage === 'confirm')
@@ -149,7 +155,10 @@ export default function App() {
               setNotice(r.google ? 'Publicado en el Diario y sumado al álbum de Google Fotos.' : 'Publicado en el Diario del Claustro.');
               diaryUntil.current = 0; await refreshDiary();
             },
-          } : undefined} />
+          } : undefined}
+          onOficial={enlace => { setCopaOpen(enlace.split('/')[1]); set(st => ({ ...st, tab: 'copa' })); }} />
+      : s.tab === 'copa'
+        ? (REMOTE ? <Copa code={code.current} me={me} profs={s.profs} open={copaOpen} setOpen={setCopaOpen} notice={setNotice} /> : <main className="copa"><p className="info">La Copa de las Casas funciona con la base real del Claustro.</p></main>)
       : s.tab === 'perfil'
         ? <Profile me={me} reduce={s.reduce} onReduce={b => set(st => ({ ...st, reduce: b }))} onPhoto={async photo => {
           if (REMOTE) await uploadPhoto('selfie', me.id, photo, code.current);
@@ -165,7 +174,7 @@ export default function App() {
     view = staff ? <Gallery profs={s.profs} me={s.me} view onBack={() => setStaff(false)} onOpen={() => { }} /> : (
       <div className="shell">
         <div key={s.tab} className="tab-fade">{tabView}</div>
-        <Nav tab={s.tab} onTab={tab => { if (tab === 'inicio' && s.tab !== 'inicio' && !reduce) { setIntro(true); setIntroShown(true); } else if (tab !== 'inicio') setIntroShown(false); set(st => ({ ...st, tab })); if (tab === 'diario') refreshDiary(); }} />
+        <Nav tab={s.tab} onTab={tab => { if (tab === 'inicio' && s.tab !== 'inicio' && !reduce) { setIntro(true); setIntroShown(true); } else if (tab !== 'inicio') setIntroShown(false); set(st => ({ ...st, tab })); if (tab === 'copa') setCopaOpen(undefined); if (tab === 'diario') refreshDiary(); }} />
         {intro && !reduce && <HomeIntro onDone={() => setIntro(false)} />}
         {big && <BigMap me={me} profs={s.profs} onClose={() => setBig(false)} />}
       </div>

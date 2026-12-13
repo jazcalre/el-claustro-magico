@@ -9,6 +9,7 @@ import { compressVideo } from '../video';
 import { Avatar, ProfFrame, avatarOf } from '../ui/avatar';
 import ConfluenciaMap from '../ui/ConfluenciaMap';
 import { InstallGuide } from './intro';
+import { CopaIcon, MinistrySeal } from '../copa/art';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -128,12 +129,12 @@ export function BigMap({ me, profs, onClose }: { me: Prof; profs: Prof[]; onClos
 }
 
 export function Nav({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
-  const items: [Tab, string, 'castle' | 'quill' | 'cameo'][] = [['inicio', 'Inicio', 'castle'], ['diario', 'Diario', 'quill'], ['perfil', 'Mi perfil', 'cameo']];
+  const items: [Tab, string, 'castle' | 'quill' | 'cameo' | 'copa'][] = [['inicio', 'Inicio', 'castle'], ['diario', 'Diario', 'quill'], ['copa', 'Copa', 'copa'], ['perfil', 'Mi perfil', 'cameo']];
   return (
     <nav className="nav" aria-label="Navegación principal">
       {items.map(([k, l, i]) => (
         <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => onTab(k)}>
-          <Icon name={i} /><span>{l}</span>
+          {i === 'copa' ? <CopaIcon /> : <Icon name={i} />}<span>{l}</span>
         </button>
       ))}
     </nav>
@@ -198,6 +199,20 @@ function PostCard({ post, profs, me, onLike, onComment }: { post: Post; profs: P
         </div>
       )}
       {post.local && <p className="proto-note">Solo en este dispositivo (prototipo).</p>}
+    </article>
+  );
+}
+
+/** Comunicado institucional del Ministerio de Magia (Copa de las Casas). */
+function Oficial({ post, onOpen }: { post: Post; onOpen: () => void }) {
+  return (
+    <article className="post oficial">
+      <header className="post-h">
+        <MinistrySeal size={42} />
+        <div><strong>Ministerio de Magia</strong><span>Comunicado oficial · {post.ago}</span></div>
+      </header>
+      <p className="of-text">{post.text}</p>
+      <button className="btn small ghost" onClick={onOpen}>{post.oficial && post.oficial.includes('/') ? 'Ir a la misión' : 'Ir a la Copa de las Casas'}</button>
     </article>
   );
 }
@@ -275,7 +290,7 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
 }
 
 export interface DiaryRemote { like: (id: string) => void; comment: (id: string, t: string) => void; publish: (text: string, media: Post['media']) => Promise<void> }
-export function Diary({ me, profs, posts, setPosts, remote }: { me: Prof; profs: Prof[]; posts: Post[]; setPosts: (f: (p: Post[]) => Post[]) => void; remote?: DiaryRemote }) {
+export function Diary({ me, profs, posts, setPosts, remote, onOficial }: { me: Prof; profs: Prof[]; posts: Post[]; setPosts: (f: (p: Post[]) => Post[]) => void; remote?: DiaryRemote; onOficial?: (enlace: string) => void }) {
   const [compose, setCompose] = useState(false);
   const sorted = [...posts].sort((a, b) => b.t - a.t);
   const others = profs.filter(p => p.id !== me.id);
@@ -295,7 +310,7 @@ export function Diary({ me, profs, posts, setPosts, remote }: { me: Prof; profs:
       </div>
       <button className="compose-bar" onClick={() => setCompose(true)}><Avatar p={me} size={34} /><span>Compartí algo con el Claustro…</span><Icon name="plus" /></button>
       <div className="feed">
-        {sorted.map(post => (
+        {sorted.map(post => post.oficial !== undefined ? <Oficial key={post.id} post={post} onOpen={() => onOficial?.(post.oficial!)} /> : (
           <PostCard key={post.id} post={post} profs={profs} me={me}
             onLike={() => { setPosts(ps => ps.map(x => x.id === post.id ? { ...x, likes: x.likes.includes(me.id) ? x.likes.filter(i => i !== me.id) : [...x.likes, me.id] } : x)); remote?.like(post.id); }}
             onComment={t => { setPosts(ps => ps.map(x => x.id === post.id ? { ...x, comments: [...x.comments, { by: me.id, text: t }] } : x)); remote?.comment(post.id, t); }} />

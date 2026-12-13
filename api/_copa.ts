@@ -163,11 +163,13 @@ export function campeon(d: Datos_, casas: Record<Casa, number>) {
 
 /* ── Validación de formularios ── */
 const MEDIA_RE = /^[a-z0-9_-]+\/[a-z0-9_-]+\/[0-9a-f-]{36}\.(jpg|png|webp|mp4|mov|webm)$/;
-export function validar(campos: Campo[], datos: any, prefijo: string, profIds: string[]): { ok: true; datos: Datos } | { ok: false; error: string; campo?: string } {
+export function validar(campos: Campo[], datos: any, prefijo: string, profIds: string[], previo?: Datos | null): { ok: true; datos: Datos } | { ok: false; error: string; campo?: string } {
   const out: Datos = {};
   const src = datos && typeof datos === 'object' ? datos : {};
   for (const c of campos) {
-    const v = src[c.id];
+    let v = src[c.id];
+    // {conservar: true} = dejar el archivo que ya estaba (el navegador nunca conoce la ruta interna)
+    if (v && typeof v === 'object' && v.conservar) v = previo?.[c.id] && typeof previo[c.id] === 'object' ? previo[c.id] : null;
     const vacio = v === undefined || v === null || v === '';
     if (vacio) { if (c.requerido) return { ok: false, error: 'campo_obligatorio', campo: c.etiqueta }; continue; }
     if (c.tipo === 'texto' || c.tipo === 'largo') {

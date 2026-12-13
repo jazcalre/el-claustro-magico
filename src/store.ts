@@ -3,7 +3,7 @@ import { Prof, Post, seedProfs, SIL } from './data';
 import { PHOTOS } from './assets/photos';
 
 export type Stage = 'welcome' | 'gallery' | 'confirm' | 'declined' | 'sorting' | 'portrait' | 'done' | 'app';
-export type Tab = 'inicio' | 'diario' | 'perfil';
+export type Tab = 'inicio' | 'diario' | 'copa' | 'perfil';
 
 export interface State {
   v: 2;

@@ -122,9 +122,9 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     if (!mision) return bad('mision_invalida');
     if (!compito) return { status: 403, json: { error: who.profId ? 'fuera_de_competencia' : 'sin_permiso' } };
     if (estadoDe(mision, now) !== 'abierta') return bad('fuera_de_plazo');
-    const v = validar(mision.campos, body.datos, `${mision.id}/${yo!.id}/`, profIds);
-    if (!v.ok) return bad(v.error, { campo: v.campo });
     const prev = d.entregas.find(e => e.mision === mision.id && e.prof === yo!.id);
+    const v = validar(mision.campos, body.datos, `${mision.id}/${yo!.id}/`, profIds, prev?.datos);
+    if (!v.ok) return bad(v.error, { campo: v.campo });
     if (prev) {
       // Editar no vuelve a acreditar puntos: se conserva la fecha de creación.
       const { error } = await sb.from('entregas').update({ datos: v.datos, updated_at: new Date().toISOString() }).eq('id', prev.id);
@@ -187,7 +187,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     if (!s || !compito) return { status: 403, json: { error: 'sin_permiso' } };
     if (!secretasAbiertas(d.cfg, now)) return bad('fuera_de_plazo');
     if (s.estado === 'aprobada') return bad('ya_aprobada');
-    const v = validar(s.campos, body.datos, `secretas/${prof}/`, profIds);
+    const v = validar(s.campos, body.datos, `secretas/${prof}/`, profIds, s.datos);
     if (!v.ok) return bad(v.error, { campo: v.campo });
     const { error } = await sb.from('secretas').update({ datos: v.datos, estado: 'enviada', enviada_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('prof', prof);
     if (error) throw error;
@@ -236,7 +236,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     if (!mision) return bad('mision_invalida');
     let datos = null;
     if (body.datos) {
-      const v = validar(mision.campos, body.datos, `${mision.id}/direccion/`, profIds);
+      const v = validar(mision.campos, body.datos, `${mision.id}/direccion/`, profIds, mision.ejemplo);
       if (!v.ok) return bad(v.error, { campo: v.campo });
       datos = v.datos;
     }

@@ -220,7 +220,8 @@ export function agoText(t: number) {
 type ApiPost = { id: string; by: string; text: string; t: number; media: { type: 'image' | 'video'; src: string }[]; likes: string[]; comments: { by: string; text: string }[] };
 export async function fetchDiary(code?: string): Promise<{ posts: Post[]; vence: number }> {
   const j = await api('GET', code, undefined, '/api/diario');
-  return { vence: j.vence || 0, posts: (j.posts as ApiPost[]).map(p => ({ ...p, ago: agoText(p.t) })) };
+  const oficiales: Post[] = (j.oficiales || []).map((o: { id: string; t: number; text: string; enlace: string }) => ({ id: o.id, by: 'ministerio', text: o.text, t: o.t, ago: agoText(o.t), media: [], likes: [], comments: [], oficial: o.enlace }));
+  return { vence: j.vence || 0, posts: [...(j.posts as ApiPost[]).map(p => ({ ...p, ago: agoText(p.t) })), ...oficiales] };
 }
 /** Conserva los links ya cargados (misma imagen) para que el feed no parpadee en cada actualización. */
 export function mergeDiary(old: Post[], next: Post[], keepUrls: boolean): Post[] {

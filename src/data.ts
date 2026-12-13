@@ -145,6 +145,7 @@ export interface Post {
   likes: string[];
   comments: Comment[];
   local?: boolean;
+  oficial?: string;          // comunicado del Ministerio: a dónde lleva ("copa" o "copa/m1")
 }
 
 /** Dirección de la fiesta (solo se muestra a invitados con su enlace personal). */

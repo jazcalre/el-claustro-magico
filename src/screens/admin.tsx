@@ -4,17 +4,18 @@ import { DEFAULT_FOCUS, FRAME_NAMES, HAT_ANSWERS, HOUSE, HouseId, LABELS, Post, 
 import { shrinkImage, State } from '../store';
 import { Avatar, ProfFrame } from '../ui/avatar';
 import { saveBlob, tvCopy, tvSource } from '../tv';
+import { AdminCopa } from '../copa/AdminCopa';
 
-type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar';
+type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar' | 'copa';
 const ST: Record<Status, string> = { pendiente: 'Pendiente', confirmado: 'Confirmado', rechazado: 'No asistirá' };
 const HOUSE_BY_NAME: Record<string, HouseId> = { gryffindor: 'gryffindor', slytherin: 'slytherin', ravenclaw: 'ravenclaw', hufflepuff: 'hufflepuff' };
 const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 
-export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => State) => void; onExit: () => void }) {
+export function Admin({ s, set, onExit, initialTab }: { s: State; set: (f: (s: State) => State) => void; onExit: () => void; initialTab?: 'ceremonia' }) {
   const [ok, setOk] = useState(false);
   const [pw, setPw] = useState('');
   const [bad, setBad] = useState(false);
-  const [tab, setTab] = useState<T>('perfiles');
+  const [tab, setTab] = useState<T>(initialTab ? 'copa' : 'perfiles');
   const [del, setDel] = useState<string>();
   const [open, setOpen] = useState<string>();
   const [email, setEmail] = useState('');
@@ -122,7 +123,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
         <div><b>{s.profs.filter(p => p.photo).length}/{s.profs.filter(p => p.portrait).length}</b><span>selfies / cromos</span></div>
       </div>
       <nav className="a-tabs">
-        {([['perfiles', 'Profesores'], ['fotos', 'Selfies y cromos'], ['carga', 'Carga rápida'], ['diario', 'Diario'], ['exportar', 'Exportar']] as [T, string][]).map(([t, l]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{l}</button>)}
+        {([['perfiles', 'Profesores'], ['copa', 'Copa de las Casas'], ['fotos', 'Selfies y cromos'], ['carga', 'Carga rápida'], ['diario', 'Diario'], ['exportar', 'Exportar']] as [T, string][]).map(([t, l]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{l}</button>)}
       </nav>
       {dupLabels.length > 0 && <p className="error left" role="alert">Hay etiquetas repetidas: {dupLabels.join(', ')}. Cada profesor debería tener una cátedra distinta.</p>}
 
@@ -216,6 +217,7 @@ export function Admin({ s, set, onExit }: { s: State; set: (f: (s: State) => Sta
       )}
 
       {tab === 'carga' && <BulkLoad s={s} upd={upd} />}
+      {tab === 'copa' && (REMOTE ? <AdminCopa profs={s.profs} initial={initialTab} /> : <p className="info">La Copa de las Casas necesita la base real.</p>)}
 
       {tab === 'diario' && (
         <section className="a-list">
