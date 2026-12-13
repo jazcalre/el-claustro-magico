@@ -1,0 +1,330 @@
+// Copa de las Casas: reglas, puntos y lo que puede ver cada persona.
+// Los estados salen de las fechas y de la hora del servidor; los puntos se calculan siempre desde
+// los datos (entregas, votos, secretas aprobadas, pruebas presenciales y ajustes), nunca se suman a mano:
+// así no hay duplicados por recargas, reintentos o ediciones.
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+export const CASAS = ['gryffindor', 'hufflepuff', 'slytherin', 'ravenclaw'] as const;
+export type Casa = typeof CASAS[number];
+export type Estado = 'bloqueada' | 'abierta' | 'cerrada' | 'votacion' | 'finalizada';
+export type TipoCampo = 'texto' | 'largo' | 'numero' | 'imagen' | 'video' | 'opciones' | 'profesor';
+export interface Campo { id: string; tipo: TipoCampo; etiqueta: string; requerido: boolean; opciones?: string[]; ayuda?: string }
+export interface Media { path: string; type: 'image' | 'video'; mime?: string }
+type Datos = Record<string, any>;
+
+export interface Mision {
+  id: string; num: number; titulo: string; departamento: string; comunicado: string; consigna: string; nota: string;
+  galeria: string; estilo: string; pregunta: string; campos: Campo[]; unlock_at: string; close_at: string;
+  vote_open_at: string; vote_close_at: string; puntos: { entrega: number; voto: number; recibido: number; gana: number };
+  ejemplo: Datos | null; activa: boolean;
+}
+export interface Cfg {
+  inicio_at: string; secretas_unlock_at: string; secretas_close_at: string; final_at: string; puntos_secreta: number;
+  escena: string; cuenta_seg: number; escena_at: string; sonido: boolean; proyector_clave: string;
+  proyector_visto_at: string | null; proclamado_at: string | null; resultado: any;
+}
+export interface ProfRow { id: string; name: string; label: string; house: Casa | null; honorario: boolean; status: string; slot: number }
+export interface Entrega { id: string; mision: string; prof: string; datos: Datos; invalida: boolean; motivo: string | null; created_at: string; updated_at: string }
+export interface Voto { mision: string; votante: string; entrega: string; created_at: string; updated_at: string }
+export interface Secreta { prof: string; operacion: string; consigna: string; campos: Campo[]; datos: Datos | null; estado: string; nota: string | null; enviada_at: string | null; revisada_at: string | null }
+export interface Presencial { id: string; num: number; titulo: string; icono: string; descripcion: string; maximo: number; puntos: Record<Casa, number | null>; finalizada: boolean; updated_at: string }
+export interface Ajuste { id: string; prof: string | null; casa: Casa | null; puntos: number; motivo: string; anulado: boolean; created_at: string }
+export interface Datos_ {
+  cfg: Cfg; misiones: Mision[]; entregas: Entrega[]; votos: Voto[]; likes: { objetivo: string; prof: string }[];
+  comentarios: { id: string; objetivo: string; autor: string; texto: string; created_at: string }[];
+  secretas: Secreta[]; presenciales: Presencial[]; ajustes: Ajuste[]; profs: ProfRow[];
+}
+
+const T = (s: string | null | undefined) => (s ? Date.parse(s) : NaN);
+export const puntosDe = (m: Mision) => Object.assign({ entrega: 10, voto: 5, recibido: 2, gana: 5 }, m.puntos || {});
+
+export async function cargar(sb: SupabaseClient): Promise<Datos_> {
+  const q = await Promise.all([
+    sb.from('copa_config').select('*').eq('id', 1).maybeSingle(),
+    sb.from('misiones').select('*').order('num'),
+    sb.from('entregas').select('*').order('created_at'),
+    sb.from('votos').select('*'),
+    sb.from('copa_likes').select('objetivo,prof'),
+    sb.from('copa_comentarios').select('id,objetivo,autor,texto,created_at').order('created_at'),
+    sb.from('secretas').select('*'),
+    sb.from('presenciales').select('*').order('num'),
+    sb.from('copa_ajustes').select('*').order('created_at'),
+    sb.from('profesores').select('id,name,label,house,honorario,status,slot').order('slot'),
+  ]);
+  const err = q.find(r => r.error)?.error;
+  if (err) throw err;
+  if (!q[0].data) throw new Error('copa_sin_configurar');
+  return {
+    cfg: q[0].data as Cfg, misiones: (q[1].data || []) as Mision[], entregas: (q[2].data || []) as Entrega[],
+    votos: (q[3].data || []) as Voto[], likes: (q[4].data || []) as any, comentarios: (q[5].data || []) as any,
+    secretas: (q[6].data || []) as Secreta[], presenciales: (q[7].data || []) as Presencial[],
+    ajustes: (q[8].data || []) as Ajuste[], profs: (q[9].data || []) as ProfRow[],
+  };
+}
+
+/* ── Estados ── */
+export function estadoDe(m: Mision, now: number): Estado {
+  if (now < T(m.unlock_at)) return 'bloqueada';
+  if (now < T(m.close_at)) return 'abierta';
+  if (now < T(m.vote_open_at)) return 'cerrada';
+  if (now < T(m.vote_close_at)) return 'votacion';
+  return 'finalizada';
+}
+export const proclamado = (cfg: Cfg, now: number) => !!cfg.proclamado_at && T(cfg.proclamado_at) <= now;
+/** Modo Gran Final: desde el 25/12 00:00 hasta la proclamación, los resultados quedan bajo custodia. */
+export const granFinal = (cfg: Cfg, now: number) => now >= T(cfg.final_at) && !proclamado(cfg, now);
+export const secretasAbiertas = (cfg: Cfg, now: number) => now >= T(cfg.secretas_unlock_at) && now < T(cfg.secretas_close_at);
+export const compiten = (d: Datos_) => d.profs.filter(p => !p.honorario && p.house);
+
+/* ── Puntos ── */
+export interface Mov { clave: string; t: string; tipo: 'entrega' | 'voto' | 'recibido' | 'gana' | 'secreta' | 'presencial' | 'ajuste'; prof: string | null; casa: Casa; puntos: number; mision?: string; detalle: string }
+
+/** Votos válidos por entrega de una misión (excluye propios, misma casa, honorarios e inválidas). */
+export function conteo(d: Datos_, m: Mision) {
+  const casa = new Map(d.profs.map(p => [p.id, p]));
+  const validas = new Map(d.entregas.filter(e => e.mision === m.id && !e.invalida && casa.get(e.prof) && !casa.get(e.prof)!.honorario).map(e => [e.id, e]));
+  const n = new Map<string, number>();
+  for (const v of d.votos) {
+    if (v.mision !== m.id) continue;
+    const e = validas.get(v.entrega); const vot = casa.get(v.votante);
+    if (!e || !vot || vot.honorario || !vot.house) continue;
+    if (e.prof === v.votante || casa.get(e.prof)!.house === vot.house) continue;
+    n.set(e.id, (n.get(e.id) || 0) + 1);
+  }
+  const max = Math.max(0, ...n.values());
+  return { votos: n, ganadoras: max > 0 ? [...n.entries()].filter(([, c]) => c === max).map(([id]) => id) : [], max, validas };
+}
+
+export function movimientos(d: Datos_, now: number): Mov[] {
+  const P = new Map(d.profs.map(p => [p.id, p]));
+  const comp = (id: string | null) => { const p = id ? P.get(id) : undefined; return p && !p.honorario && p.house ? p : undefined; };
+  const out: Mov[] = [];
+  for (const m of d.misiones) {
+    if (!m.activa) continue;
+    const pts = puntosDe(m);
+    const est = estadoDe(m, now);
+    const { votos, ganadoras, validas } = conteo(d, m);
+    for (const e of validas.values()) {
+      const p = comp(e.prof);
+      if (p && T(e.created_at) <= now) out.push({ clave: `m:${m.id}:entrega:${p.id}`, t: e.created_at, tipo: 'entrega', prof: p.id, casa: p.house!, puntos: pts.entrega, mision: m.id, detalle: `Completó la misión ${m.num}` });
+    }
+    for (const v of d.votos) {
+      const p = comp(v.votante);
+      if (v.mision === m.id && p && T(v.created_at) <= now) out.push({ clave: `m:${m.id}:voto:${p.id}`, t: v.created_at, tipo: 'voto', prof: p.id, casa: p.house!, puntos: pts.voto, mision: m.id, detalle: `Votó en la misión ${m.num}` });
+    }
+    if (est === 'finalizada') {
+      for (const [id, c] of votos) {
+        const p = comp(validas.get(id)!.prof);
+        if (p) out.push({ clave: `m:${m.id}:recibidos:${id}`, t: m.vote_close_at, tipo: 'recibido', prof: p.id, casa: p.house!, puntos: c * pts.recibido, mision: m.id, detalle: `${c} ${c === 1 ? 'voto recibido' : 'votos recibidos'} en la misión ${m.num}` });
+      }
+      for (const id of ganadoras) {
+        const p = comp(validas.get(id)!.prof);
+        if (p) out.push({ clave: `m:${m.id}:gana:${id}`, t: m.vote_close_at, tipo: 'gana', prof: p.id, casa: p.house!, puntos: pts.gana, mision: m.id, detalle: `Ganó la votación de la misión ${m.num}${ganadoras.length > 1 ? ' (empate)' : ''}` });
+      }
+    }
+  }
+  for (const s of d.secretas) {
+    const p = comp(s.prof);
+    if (p && s.estado === 'aprobada' && s.revisada_at && T(s.revisada_at) <= now) out.push({ clave: `secreta:${p.id}`, t: s.revisada_at, tipo: 'secreta', prof: p.id, casa: p.house!, puntos: d.cfg.puntos_secreta, detalle: `Misión secreta aprobada: ${s.operacion}` });
+  }
+  for (const pr of d.presenciales) {
+    for (const c of CASAS) {
+      const v = pr.puntos?.[c];
+      if (typeof v === 'number' && v !== 0) out.push({ clave: `pres:${pr.id}:${c}`, t: pr.updated_at, tipo: 'presencial', prof: null, casa: c, puntos: v, detalle: `Prueba ${['I', 'II', 'III'][pr.num - 1] || pr.num}: ${pr.titulo}` });
+    }
+  }
+  for (const a of d.ajustes) {
+    if (a.anulado || T(a.created_at) > now) continue;
+    const casa = a.casa || P.get(a.prof || '')?.house;
+    if (casa) out.push({ clave: `ajuste:${a.id}`, t: a.created_at, tipo: 'ajuste', prof: a.prof, casa, puntos: a.puntos, detalle: `Ajuste: ${a.motivo}` });
+  }
+  return out.sort((a, b) => T(a.t) - T(b.t));
+}
+
+export function totales(movs: Mov[]) {
+  const casas = Object.fromEntries(CASAS.map(c => [c, 0])) as Record<Casa, number>;
+  const profs: Record<string, number> = {};
+  const porTipo = Object.fromEntries(CASAS.map(c => [c, { digital: 0, secreta: 0, presencial: 0, ajuste: 0 }])) as unknown as Record<Casa, Record<string, number>>;
+  for (const m of movs) {
+    casas[m.casa] += m.puntos;
+    if (m.prof) profs[m.prof] = (profs[m.prof] || 0) + m.puntos;
+    const k = m.tipo === 'secreta' ? 'secreta' : m.tipo === 'presencial' ? 'presencial' : m.tipo === 'ajuste' ? 'ajuste' : 'digital';
+    porTipo[m.casa][k] += m.puntos;
+  }
+  return { casas, profs, porTipo };
+}
+
+/** Casa(s) con más puntos. Si hay empate, no se elige una arbitrariamente. */
+export function campeon(d: Datos_, casas: Record<Casa, number>) {
+  const max = Math.max(...CASAS.map(c => casas[c]));
+  const ganan = CASAS.filter(c => casas[c] === max);
+  return { casas: ganan, puntos: max, empate: ganan.length > 1, profes: compiten(d).filter(p => ganan.includes(p.house!)).map(p => p.id) };
+}
+
+/* ── Validación de formularios ── */
+const MEDIA_RE = /^[a-z0-9_-]+\/[a-z0-9_-]+\/[0-9a-f-]{36}\.(jpg|png|webp|mp4|mov|webm)$/;
+export function validar(campos: Campo[], datos: any, prefijo: string, profIds: string[]): { ok: true; datos: Datos } | { ok: false; error: string; campo?: string } {
+  const out: Datos = {};
+  const src = datos && typeof datos === 'object' ? datos : {};
+  for (const c of campos) {
+    const v = src[c.id];
+    const vacio = v === undefined || v === null || v === '';
+    if (vacio) { if (c.requerido) return { ok: false, error: 'campo_obligatorio', campo: c.etiqueta }; continue; }
+    if (c.tipo === 'texto' || c.tipo === 'largo') {
+      const s = String(v).trim().slice(0, c.tipo === 'texto' ? 160 : 2000);
+      if (!s) { if (c.requerido) return { ok: false, error: 'campo_obligatorio', campo: c.etiqueta }; continue; }
+      out[c.id] = s;
+    } else if (c.tipo === 'numero') {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n <= 0 || n > 1e12) return { ok: false, error: 'numero_invalido', campo: c.etiqueta };
+      out[c.id] = Math.round(n * 100) / 100;
+    } else if (c.tipo === 'opciones') {
+      if (!(c.opciones || []).includes(String(v))) return { ok: false, error: 'opcion_invalida', campo: c.etiqueta };
+      out[c.id] = String(v);
+    } else if (c.tipo === 'profesor') {
+      if (!profIds.includes(String(v))) return { ok: false, error: 'opcion_invalida', campo: c.etiqueta };
+      out[c.id] = String(v);
+    } else if (c.tipo === 'imagen' || c.tipo === 'video') {
+      const path = String(v?.path || '');
+      if (!path.startsWith(prefijo) || !MEDIA_RE.test(path)) return { ok: false, error: 'archivo_ajeno', campo: c.etiqueta };
+      const isVid = /\.(mp4|mov|webm)$/.test(path);
+      if ((c.tipo === 'video') !== isVid) return { ok: false, error: 'tipo_archivo', campo: c.etiqueta };
+      out[c.id] = { path, type: isVid ? 'video' : 'image', mime: typeof v.mime === 'string' ? v.mime.slice(0, 40) : undefined } as Media;
+    }
+  }
+  return { ok: true, datos: out };
+}
+export const mediaDe = (datos: Datos | null | undefined): string[] =>
+  Object.values(datos || {}).filter((v: any) => v && typeof v === 'object' && typeof v.path === 'string').map((v: any) => v.path);
+
+/** Cambia cada {path} por un link temporal {src}. Nunca se envían rutas internas. */
+export async function firmar(sb: SupabaseClient, obj: any, ttl = 3600) {
+  const nodes: any[] = [];
+  const walk = (o: any) => {
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o)) return o.forEach(walk);
+    if (typeof o.path === 'string' && (o.type === 'image' || o.type === 'video')) nodes.push(o);
+    else Object.values(o).forEach(walk);
+  };
+  walk(obj);
+  if (!nodes.length) return obj;
+  const paths = [...new Set(nodes.map(n => n.path))];
+  const { data, error } = await sb.storage.from('copa').createSignedUrls(paths, ttl);
+  if (error) throw error;
+  const urls = new Map((data || []).filter(s => s.signedUrl && s.path).map(s => [s.path!, s.signedUrl]));
+  for (const n of nodes) { n.src = urls.get(n.path) || ''; delete n.path; delete n.mime; }
+  return obj;
+}
+
+/* ── Lo que ve un profesor (o la Dirección cuando simula) ── */
+export function vistaProfesor(d: Datos_, now: number, profId: string | undefined) {
+  const yo = d.profs.find(p => p.id === profId);
+  const final = granFinal(d.cfg, now);
+  const procl = proclamado(d.cfg, now);
+  const comp = compiten(d);
+  const movs = movimientos(d, now);
+  const tot = totales(movs);
+  const compito = !!yo && !yo.honorario && !!yo.house;
+  const iso = (n: number) => new Date(n).toISOString();
+  const autorEj = d.profs.find(p => p.honorario)?.id || null;
+  const social = (obj: string) => ({
+    likes: d.likes.filter(l => l.objetivo === obj).map(l => l.prof),
+    comentarios: d.comentarios.filter(c => c.objetivo === obj).map(c => ({ id: c.id, by: c.autor, text: c.texto, t: c.created_at })),
+  });
+
+  const misiones = d.misiones.filter(m => m.activa).map(m => {
+    const est = estadoDe(m, now);
+    if (est === 'bloqueada') return { id: m.id, num: m.num, estado: est, unlock_at: m.unlock_at };
+    const pts = puntosDe(m);
+    const { votos, ganadoras, validas } = conteo(d, m);
+    const hechas = [...validas.values()].filter(e => T(e.created_at) <= now).length;
+    const mia = yo ? d.entregas.find(e => e.mision === m.id && e.prof === yo.id && T(e.created_at) <= now) : undefined;
+    const reveladas = est === 'votacion' || est === 'finalizada';
+    const resultados = est === 'finalizada' && !final;
+    const miVoto = yo ? d.votos.find(v => v.mision === m.id && v.votante === yo.id && T(v.created_at) <= now) : undefined;
+    const misPuntos = resultados && yo ? movs.filter(x => x.mision === m.id && x.prof === yo.id).reduce((a, x) => a + x.puntos, 0) : undefined;
+    return {
+      id: m.id, num: m.num, estado: est, titulo: m.titulo, departamento: m.departamento, comunicado: m.comunicado, consigna: m.consigna,
+      nota: m.nota, galeria: m.galeria, estilo: m.estilo, pregunta: m.pregunta, campos: m.campos,
+      unlock_at: m.unlock_at, close_at: m.close_at, vote_open_at: m.vote_open_at, vote_close_at: m.vote_close_at, puntos: pts,
+      ejemplo: m.ejemplo ? { id: `ej:${m.id}`, autor: autorEj, datos: structuredClone(m.ejemplo), ...(reveladas ? social(`ej:${m.id}`) : { likes: [], comentarios: [] }) } : null,
+      contador: { hechas, total: comp.length },
+      mia: mia ? { id: mia.id, datos: structuredClone(mia.datos), invalida: mia.invalida, t: mia.updated_at } : null,
+      entregas: reveladas ? [...validas.values()].map(e => {
+        const autor = d.profs.find(p => p.id === e.prof)!;
+        const puedo = est === 'votacion' && compito && e.prof !== yo!.id && autor.house !== yo!.house;
+        return {
+          id: e.id, autor: e.prof, casa: autor.house, datos: structuredClone(e.datos), puedoVotar: puedo, t: e.created_at,
+          ...social(e.id),
+          ...(resultados ? { votos: votos.get(e.id) || 0, gana: ganadoras.includes(e.id) } : {}),
+        };
+      }) : [],
+      miVoto: reveladas ? miVoto?.entrega || null : null,
+      puedoVotar: est === 'votacion' && compito,
+      misPuntos,
+    };
+  });
+
+  const sec = yo ? d.secretas.find(s => s.prof === yo.id) : undefined;
+  const secretasDesde = T(d.cfg.secretas_unlock_at);
+  const secreta = !compito || !sec ? null
+    : now < secretasDesde ? { estado: 'bloqueada', unlock_at: d.cfg.secretas_unlock_at }
+      : {
+        estado: sec.estado, abierta: secretasAbiertas(d.cfg, now), unlock_at: d.cfg.secretas_unlock_at, close_at: d.cfg.secretas_close_at,
+        operacion: sec.operacion, consigna: sec.consigna, campos: sec.campos, datos: sec.datos ? structuredClone(sec.datos) : null,
+        nota: sec.estado === 'rechazada' ? sec.nota : null, puntos: d.cfg.puntos_secreta,
+        // en el Gran Final no se informa si sumó (sería un resultado)
+        ...(final && sec.estado === 'aprobada' ? { estado: 'enviada' } : {}),
+      };
+
+  const presAbiertas = now >= T(d.cfg.final_at);
+  const presenciales = d.presenciales.map(p => ({
+    id: p.id, num: p.num, titulo: p.titulo, icono: p.icono,
+    ...(presAbiertas ? { estado: 'abierta', descripcion: p.descripcion, maximo: p.maximo } : { estado: 'bloqueada', unlock_at: d.cfg.final_at }),
+    ...(procl ? { puntos: p.puntos } : {}),
+  }));
+
+  const misMovs = compito ? movs.filter(x => x.prof === yo!.id) : [];
+  const publicas = d.misiones.filter(m => m.activa);
+  return {
+    now: iso(now), granFinal: final, proclamado: procl, final_at: d.cfg.final_at, inicio_at: d.cfg.inicio_at,
+    casas: final ? null : tot.casas,
+    campeon: procl ? (d.cfg.resultado?.campeon || campeon(d, tot.casas)) : null,
+    yo: yo ? {
+      id: yo.id, casa: yo.house, honorario: yo.honorario, compite: compito,
+      puntos: final || !compito ? null : (tot.profs[yo.id] || 0),
+      historial: final ? null : misMovs.map(x => ({ t: x.t, puntos: x.puntos, detalle: x.detalle })),
+      progreso: { hechas: publicas.filter(m => d.entregas.some(e => e.mision === m.id && e.prof === yo.id && !e.invalida && T(e.created_at) <= now)).length, total: publicas.length },
+    } : null,
+    misiones, secreta, presenciales,
+  };
+}
+
+/* ── Comunicados oficiales del Ministerio para el Diario (se derivan de las fechas: nunca se duplican) ── */
+export function comunicados(d: Datos_, now: number) {
+  const final = granFinal(d.cfg, now);
+  const out: { id: string; t: number; text: string; enlace: string }[] = [];
+  const add = (id: string, t: string | null, text: string, enlace = 'copa') => { const n = T(t); if (n <= now) out.push({ id, t: n, text, enlace }); };
+  add('min-inicio', d.cfg.inicio_at, 'Queda oficialmente inaugurada la Copa de las Casas · Temporada 2026. Cuatro casas, ocho profesores y un solo destino: que prevalezca la excelencia mágica. Consulten el reglamento en la sección Copa.');
+  for (const m of d.misiones.filter(x => x.activa)) {
+    add(`min-${m.id}-abre`, m.unlock_at, `Misión ${String(m.num).padStart(2, '0')} desclasificada: «${m.titulo}». ${m.departamento} convoca al profesorado. Hay tiempo hasta el cierre de entregas.`, `copa/${m.id}`);
+    add(`min-${m.id}-vota`, m.vote_open_at, `Se abrió la votación de la Misión ${String(m.num).padStart(2, '0')}, «${m.titulo}». Todas las entregas fueron reveladas. ${m.pregunta}`, `copa/${m.id}`);
+    if (now >= T(m.vote_close_at)) {
+      let res = '';
+      if (!final) {
+        const { ganadoras, max } = conteo(d, m);
+        const names = ganadoras.map(id => d.profs.find(p => p.id === d.entregas.find(e => e.id === id)?.prof)?.name).filter(Boolean);
+        res = names.length ? ` ${names.length > 1 ? 'Empate entre' : 'La entrega más votada fue la de'} ${names.join(' y ')} (${max} ${max === 1 ? 'voto' : 'votos'}).` : ' No se registraron votos válidos.';
+      }
+      add(`min-${m.id}-fin`, m.vote_close_at, `Finalizó la votación de la Misión ${String(m.num).padStart(2, '0')}, «${m.titulo}».${res}${final ? ' Los resultados permanecen bajo custodia de la Dirección hasta la ceremonia.' : ' Los relojes de arena ya fueron actualizados.'}`, `copa/${m.id}`);
+    }
+  }
+  add('min-presencial', d.cfg.final_at, 'Por orden del Ministerio, las puntuaciones de las cuatro casas han quedado bajo custodia de la Dirección. El destino de la Copa aún no está decidido. Los resultados serán revelados durante la ceremonia de premiación. Comienza El Torneo de las Cuatro Casas.');
+  if (proclamado(d.cfg, now)) {
+    const c = d.cfg.resultado?.campeon;
+    const nom: Record<string, string> = { gryffindor: 'Gryffindor', hufflepuff: 'Hufflepuff', slytherin: 'Slytherin', ravenclaw: 'Ravenclaw' };
+    const txt = c ? (c.empate ? `La Copa de las Casas 2026 termina en empate entre ${c.casas.map((x: string) => nom[x]).join(' y ')}, con ${c.puntos} puntos.` : `${nom[c.casas[0]]} es la casa campeona de la Copa de las Casas 2026, con ${c.puntos} puntos. ¡Felicitaciones a sus profesores, dignos del Cáliz de los Campeones!`) : 'La Copa de las Casas 2026 tiene campeón.';
+    add('min-campeon', d.cfg.proclamado_at, txt);
+  }
+  return out;
+}

@@ -179,7 +179,7 @@ async function apiHeaders(code?: string) {
   if (code) h['X-Claustro-Codigo'] = code;
   return h;
 }
-async function api(method: string, code?: string, body?: unknown, endpoint = '/api/fotos') {
+export async function api(method: string, code?: string, body?: unknown, endpoint = '/api/fotos') {
   let res: Response;
   try { res = await fetch(endpoint, { method, headers: await apiHeaders(code), body: body ? JSON.stringify(body) : undefined }); }
   catch (e) { throw new RemoteError(e); }

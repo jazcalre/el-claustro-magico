@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 import { addToAlbum, connection, removeFromAlbum } from './_google.js';
+import { cargar, comunicados } from './_copa.js';
 
 const BUCKET = 'diario';
 const TTL = 60 * 60;
@@ -55,9 +56,12 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
       if (error) throw error;
       signed!.forEach(s => { if (s.signedUrl && s.path) urls.set(s.path, s.signedUrl); });
     }
+    // Comunicados oficiales del Ministerio (Copa de las Casas): salen de las fechas, no se guardan como publicaciones.
+    let oficiales: ReturnType<typeof comunicados> = [];
+    try { oficiales = comunicados(await cargar(sb), Date.now()); } catch { /* la Copa todavía no está instalada */ }
     return {
       status: 200, json: {
-        vence: Date.now() + TTL * 1000,
+        vence: Date.now() + TTL * 1000, oficiales,
         posts: (posts || []).map((p: any) => ({
           id: p.id, by: p.autor, text: p.texto, t: Date.parse(p.created_at),
           media: (p.media as Media[]).filter(m => urls.has(m.path)).map(m => ({ type: m.type, src: urls.get(m.path)!, google: !!m.google_id })),
