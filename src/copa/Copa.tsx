@@ -268,8 +268,8 @@ function Mision({ v, m, me, profs, code, setOpen, notice, reload, preview }: Cop
             <p><b>+{m.puntos?.entrega}</b> por completar la misión</p>
             <p><b>+{m.puntos?.voto}</b> por votar · <b>+{m.puntos?.recibido}</b> por voto recibido · <b>+{m.puntos?.gana}</b> a la ganadora</p>
           </div>
-          {m.ejemplo && <><h3 className="sec-t sm">Ejemplo de la Dirección</h3><Ficha m={m} e={{ ...m.ejemplo, autor: m.ejemplo.autor || '' }} profs={profs} ejemplo /></>}
           {m.estado === 'abierta' && compite && <button className="btn primary wide" onClick={() => setTab('entrega')}>{m.mia ? 'Ver o editar mi entrega' : 'Completar mi misión'}</button>}
+          {m.ejemplo && <><h3 className="sec-t sm">Ejemplo de la Dirección</h3><Ficha m={m} e={{ ...m.ejemplo, autor: m.ejemplo.autor || '' }} profs={profs} ejemplo /></>}
         </section>
       )}
       {tab === 'entrega' && (
