@@ -813,3 +813,11 @@ p{margin:0}
 .gc-start{position:absolute;bottom:4cqh;left:50%;transform:translateX(-50%);background:rgba(20,10,4,.8);color:#f3d99a;border:1px solid #e3b968;border-radius:30px;padding:1.6cqh 3cqw;font:600 2.4cqh var(--modern);z-index:5}
 .gc-off{position:absolute;right:1.4cqw;bottom:1.4cqh;width:1cqh;height:1cqh;border-radius:50%;background:#9b1c1c;opacity:.6}
 .gc-err{color:#f3d99a;font:3cqh var(--modern);padding:6cqh;text-align:center}
+.cd.big .cd-label{font:italic 20px var(--fell);text-transform:none;letter-spacing:0;color:#f3d99a}
+.cd-post{font:italic 20px var(--fell);color:#f3d99a;margin-bottom:4px}
+.cd.big .cd-boxes b{font-size:38px}.cd.big .cd-boxes span{min-width:70px}
+.btn.cta-gold{min-height:58px;font:700 18px var(--body);letter-spacing:.02em;color:#3d2408;border:1.5px solid #6e4a14;
+  background:linear-gradient(180deg,#fff1b8 0%,#e9c76a 45%,#c9962f 100%);box-shadow:0 3px 0 #8d6a22,0 6px 18px rgba(201,150,47,.55),inset 0 1px 0 #fff8dc;animation:ctaGlow 2.4s ease-in-out infinite}
+.btn.cta-gold::before{content:"✦";margin-right:2px;color:#7a1d0e}
+@keyframes ctaGlow{50%{box-shadow:0 3px 0 #8d6a22,0 6px 26px rgba(233,199,106,.95),inset 0 1px 0 #fff8dc}}
+.rm .btn.cta-gold{animation:none}

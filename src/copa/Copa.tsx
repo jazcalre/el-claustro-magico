@@ -23,7 +23,7 @@ export function useNow(every = 1000) {
 }
 
 /** Cuenta regresiva: días, horas y minutos hasta una fecha real configurada, más la fecha exacta. */
-export function Countdown({ to, label, sub, onEnd }: { to: string; label: string; sub?: React.ReactNode; onEnd?: () => void }) {
+export function Countdown({ to, label, post, sub, onEnd }: { to: string; label: string; post?: string; sub?: React.ReactNode; onEnd?: () => void }) {
   const now = useNow(1000);
   const ms = Math.max(0, Date.parse(to) - now);
   const ended = ms <= 0;
@@ -31,7 +31,7 @@ export function Countdown({ to, label, sub, onEnd }: { to: string; label: string
   useEffect(() => { if (ended && !fired.current) { fired.current = true; onEnd?.(); } }, [ended]);
   const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60, s = Math.floor(ms / 1e3) % 60;
   return (
-    <div className="cd" role="timer" aria-label={`${label}: ${d} días, ${h} horas y ${m} minutos`}>
+    <div className={'cd' + (post ? ' big' : '')} role="timer" aria-label={`${label} ${d} días, ${h} horas y ${m} minutos ${post || ''}`}>
       <p className="cd-label">{label}</p>
       <div className="cd-boxes" aria-hidden="true">
         {d > 0 && <span><b>{d}</b><i>{d === 1 ? 'día' : 'días'}</i></span>}
@@ -39,6 +39,7 @@ export function Countdown({ to, label, sub, onEnd }: { to: string; label: string
         <span><b>{N2(m)}</b><i>min</i></span>
         {d === 0 && <span className="sec"><b>{N2(s)}</b><i>seg</i></span>}
       </div>
+      {post && <p className="cd-post">{post}</p>}
       <p className="cd-date">{fmtFecha(to)}</p>
       {sub && <p className="cd-sub">{sub}</p>}
     </div>
@@ -268,7 +269,7 @@ function Mision({ v, m, me, profs, code, setOpen, notice, reload, preview }: Cop
             <p><b>+{m.puntos?.entrega}</b> por completar la misión</p>
             <p><b>+{m.puntos?.voto}</b> por votar · <b>+{m.puntos?.recibido}</b> por voto recibido · <b>+{m.puntos?.gana}</b> a la ganadora</p>
           </div>
-          {m.estado === 'abierta' && compite && <button className="btn primary wide" onClick={() => setTab('entrega')}>{m.mia ? 'Ver o editar mi entrega' : 'Completar mi misión'}</button>}
+          {m.estado === 'abierta' && compite && <button className="btn cta-gold wide" onClick={() => setTab('entrega')}>{m.mia ? 'Ver o editar mi entrega' : 'Comenzar misión'}</button>}
           {m.ejemplo && <><h3 className="sec-t sm">Ejemplo de la Dirección</h3><Ficha m={m} e={{ ...m.ejemplo, autor: m.ejemplo.autor || '' }} profs={profs} ejemplo /></>}
         </section>
       )}
@@ -288,9 +289,9 @@ function Mision({ v, m, me, profs, code, setOpen, notice, reload, preview }: Cop
 
 function Tiempos({ m, reload }: { m: MisionV; reload: () => void }) {
   const end = () => setTimeout(reload, 1500);
-  if (m.estado === 'abierta') return <Countdown to={m.close_at!} label="Cierre de entregas en" onEnd={end} sub={<>La votación comenzará el {fmtFecha(m.vote_open_at!)}</>} />;
-  if (m.estado === 'cerrada') return <Countdown to={m.vote_open_at!} label="Las entregas se revelarán en" onEnd={end} sub="Cuando abra la votación se revelan todas a la vez." />;
-  if (m.estado === 'votacion') return <Countdown to={m.vote_close_at!} label="Tiempo para emitir o cambiar tu voto" onEnd={end} sub="Después se calculan los resultados." />;
+  if (m.estado === 'abierta') return <Countdown to={m.close_at!} label="Tenés" post="para participar" onEnd={end} sub={<>La votación comenzará el {fmtFecha(m.vote_open_at!)}</>} />;
+  if (m.estado === 'cerrada') return <Countdown to={m.vote_open_at!} label="Faltan" post="para que se revelen las entregas" onEnd={end} sub="Cuando abra la votación se revelan todas a la vez." />;
+  if (m.estado === 'votacion') return <Countdown to={m.vote_close_at!} label="Tenés" post="para votar o cambiar tu voto" onEnd={end} sub="Después se calculan los resultados." />;
   return <div className="cd done"><p className="cd-label">Votación finalizada</p><p className="cd-date">{fmtFecha(m.vote_close_at!)}</p></div>;
 }
 
@@ -575,7 +576,7 @@ function Secreta({ s, me, profs, code, setOpen, notice, reload, preview }: CopaP
           <div><dt>Estado</dt><dd><i className={'cpill ' + s.estado}>{SEC_TXT[s.estado]}</i></dd></div>
         </dl>
         <div className="ex-consigna"><p className="fl">Consigna</p><p>{s.consigna}</p></div>
-        {s.abierta && s.close_at && <Countdown to={s.close_at} label="Fecha límite" onEnd={() => setTimeout(reload, 1500)} />}
+        {s.abierta && s.close_at && <Countdown to={s.close_at} label="Tenés" post="para completar tu operación" onEnd={() => setTimeout(reload, 1500)} />}
         {!s.abierta && s.close_at && <p className="info">El plazo cerró el {fmtFecha(s.close_at)}.</p>}
         {s.estado === 'rechazada' && s.nota && <p className="ex-nota"><b>Observación de la Dirección:</b> {s.nota}</p>}
         {s.estado === 'aprobada' && <p className="ok-line">La Dirección aprobó tu operación. Los {s.puntos} puntos ya están en el reloj de tu casa.</p>}
