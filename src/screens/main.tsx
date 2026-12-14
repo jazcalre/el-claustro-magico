@@ -252,6 +252,10 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
           if (small !== f) { URL.revokeObjectURL(url); out.push({ type: 'video', src: URL.createObjectURL(small) }); continue; }
         }
         out.push({ type: 'video', src: url });
+      } else if (f.type === 'image/gif' || /\.gif$/i.test(f.name)) {
+        // GIF animado: se sube tal cual para no perder la animación.
+        if (f.size > 15e6) { setErr('El GIF es demasiado pesado (máximo 15 MB).'); continue; }
+        out.push({ type: 'image', src: URL.createObjectURL(f.type === 'image/gif' ? f : new Blob([f], { type: 'image/gif' })) });
       } else {
         try { out.push({ type: 'image', src: await shrinkImage(f, 1080) }); } catch (x) { setErr((x as Error).message); }
       }

@@ -14,7 +14,7 @@ import { cargar, comunicados } from './_copa.js';
 const BUCKET = 'diario';
 const TTL = 60 * 60;
 const TYPES: Record<string, { kind: 'image' | 'video'; ext: string }> = {
-  'image/jpeg': { kind: 'image', ext: 'jpg' }, 'image/png': { kind: 'image', ext: 'png' }, 'image/webp': { kind: 'image', ext: 'webp' },
+  'image/jpeg': { kind: 'image', ext: 'jpg' }, 'image/png': { kind: 'image', ext: 'png' }, 'image/webp': { kind: 'image', ext: 'webp' }, 'image/gif': { kind: 'image', ext: 'gif' },
   'video/mp4': { kind: 'video', ext: 'mp4' }, 'video/quicktime': { kind: 'video', ext: 'mov' }, 'video/webm': { kind: 'video', ext: 'webm' },
 };
 type Media = { type: 'image' | 'video'; path: string; mime?: string; google_id?: string };

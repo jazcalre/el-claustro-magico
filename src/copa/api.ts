@@ -73,7 +73,7 @@ export const copaPost = (code: string | undefined, body: any) => call('/api/copa
 
 /** Sube un archivo directo al depósito privado "copa" y devuelve la referencia para el formulario. */
 export async function subirArchivo(code: string | undefined, blob: Blob, extra: Record<string, any>) {
-  const ok = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm'];
+  const ok = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/quicktime', 'video/webm'];
   const contentType = ok.includes(blob.type) ? blob.type : blob.type.startsWith('video/') ? 'video/mp4' : 'image/jpeg';
   const { path, token } = await copaPost(code, { accion: 'subir', contentType, ...extra });
   const { error } = await sb!.storage.from('copa').uploadToSignedUrl(path, token, blob, { contentType });

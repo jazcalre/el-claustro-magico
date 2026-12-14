@@ -13,7 +13,7 @@ import {
 } from './_copa.js';
 
 const TYPES: Record<string, { kind: 'image' | 'video'; ext: string }> = {
-  'image/jpeg': { kind: 'image', ext: 'jpg' }, 'image/png': { kind: 'image', ext: 'png' }, 'image/webp': { kind: 'image', ext: 'webp' },
+  'image/jpeg': { kind: 'image', ext: 'jpg' }, 'image/png': { kind: 'image', ext: 'png' }, 'image/webp': { kind: 'image', ext: 'webp' }, 'image/gif': { kind: 'image', ext: 'gif' },
   'video/mp4': { kind: 'video', ext: 'mp4' }, 'video/quicktime': { kind: 'video', ext: 'mov' }, 'video/webm': { kind: 'video', ext: 'webm' },
 };
 const TIPOS = ['texto', 'largo', 'numero', 'imagen', 'video', 'opciones', 'profesor'];

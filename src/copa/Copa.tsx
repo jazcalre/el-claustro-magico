@@ -454,6 +454,12 @@ export function FormularioMision({ campos, inicial, profs, upload, send, submitL
       if (f.size > 40e6) { setBusy('Achicando el video… (tarda lo que dura el video)'); blob = await compressVideo(f); setBusy(''); if (blob.size > 48e6) return setErr('El video es demasiado pesado. Probá grabarlo más corto.'); }
       return set(c.id, { local: { blob, url: URL.createObjectURL(blob), type: 'video' } as Local });
     }
+    if (f.type === 'image/gif' || /\.gif$/i.test(f.name)) {
+      // Los GIF se suben tal cual para conservar la animación.
+      if (f.size > 15e6) return setErr('El GIF es demasiado pesado (máximo 15 MB).');
+      const blob = f.type === 'image/gif' ? f : new Blob([f], { type: 'image/gif' });
+      return set(c.id, { local: { blob, url: URL.createObjectURL(blob), type: 'image' } as Local });
+    }
     try {
       setBusy('Preparando la imagen…');
       const dataUrl = await shrinkImage(f, 1280);
@@ -517,7 +523,7 @@ export function FormularioMision({ campos, inicial, profs, upload, send, submitL
               <label className="btn small ghost">{c.tipo === 'video' ? 'Elegir video' : 'Elegir de la galería'}<input type="file" accept={c.tipo === 'video' ? 'video/*' : 'image/*'} hidden onChange={e => { pick(c, e.target.files?.[0]); e.target.value = ''; }} disabled={disabled} /></label>
               {prev && !c.requerido && <button type="button" className="link muted" onClick={() => set(c.id, null)}>Quitar</button>}
             </div>
-            {c.tipo === 'video' && <p className="mf-help">Hasta 15 segundos.</p>}
+            <p className="mf-help">{c.tipo === 'video' ? 'Hasta 15 segundos.' : 'Foto o GIF animado.'}</p>
           </div>
         );
       })}

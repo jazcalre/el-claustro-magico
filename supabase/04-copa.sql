@@ -212,7 +212,7 @@ create table if not exists public.copa_log (
 -- ── Depósito privado para fotos y videos de las misiones ───────────────────
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('copa', 'copa', false, 52428800,
-        array['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm'])
+        array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/quicktime', 'video/webm'])
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
 

@@ -162,7 +162,7 @@ export function campeon(d: Datos_, casas: Record<Casa, number>) {
 }
 
 /* ── Validación de formularios ── */
-const MEDIA_RE = /^[a-z0-9_-]+\/[a-z0-9_-]+\/[0-9a-f-]{36}\.(jpg|png|webp|mp4|mov|webm)$/;
+const MEDIA_RE = /^[a-z0-9_-]+\/[a-z0-9_-]+\/[0-9a-f-]{36}\.(jpg|png|webp|gif|mp4|mov|webm)$/;
 export function validar(campos: Campo[], datos: any, prefijo: string, profIds: string[], previo?: Datos | null): { ok: true; datos: Datos } | { ok: false; error: string; campo?: string } {
   const out: Datos = {};
   const src = datos && typeof datos === 'object' ? datos : {};
