@@ -50,7 +50,12 @@ export function Admin({ s, set, onExit, initialTab }: { s: State; set: (f: (s: S
     catch (e: any) { setSave({ ok: false, t: e.message }); }
   };
   const putCromo = async (p: Prof, file: File) => {
-    const img = await shrinkImage(file, 900);
+    let img: string;
+    if (file.type === 'image/gif') {
+      // Cromo animado: se sube tal cual para conservar la animación (hasta 3 MB por el límite del servidor).
+      if (file.size > 3e6) return setSave({ ok: false, t: 'El GIF pesa más de 3 MB. Probá achicarlo (por ejemplo en ezgif.com) y volvé a cargarlo.' });
+      img = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(new Error('No se pudo leer el GIF.')); r.readAsDataURL(file); });
+    } else img = await shrinkImage(file, 900);
     if (!REMOTE) return upd(p.id, { portrait: img, cromoFocus: p.cromoFocus || DEFAULT_FOCUS });
     setSave({ ok: true, t: 'Subiendo cromo…' });
     try {

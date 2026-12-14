@@ -54,8 +54,9 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
   const old = (row as Row)[`${tipo}_path` as 'selfie_path'];
 
   if (method === 'POST') {
-    const m = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(body?.imagen || ''));
+    const m = /^data:(image\/(jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String(body?.imagen || ''));
     if (!m) return { status: 400, json: { error: 'imagen_invalida' } };
+    if (m[2] === 'gif' && tipo !== 'cromo') return { status: 400, json: { error: 'imagen_invalida' } };
     const buf = Buffer.from(m[3], 'base64');
     if (!buf.length || buf.length > MAX_BYTES) return { status: 413, json: { error: 'imagen_grande' } };
     const path = `${profId}/${tipo}-${Date.now()}.${m[2] === 'jpeg' ? 'jpg' : m[2]}`;
