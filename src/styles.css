@@ -821,3 +821,7 @@ p{margin:0}
 .btn.cta-gold::before{content:"✦";margin-right:2px;color:#7a1d0e}
 @keyframes ctaGlow{50%{box-shadow:0 3px 0 #8d6a22,0 6px 26px rgba(233,199,106,.95),inset 0 1px 0 #fff8dc}}
 .rm .btn.cta-gold{animation:none}
+/* Fotos de la Copa completas, sean verticales u horizontales (sin recortar) */
+.ficha .f-media{display:block;width:100%;height:auto;max-height:75vh;object-fit:contain;background:#1d120a}
+.f-caldero .f-media{width:calc(100% - 28px);aspect-ratio:auto;border-radius:12px;margin:14px auto 0;background:#120a05}
+.mf-prev{height:auto;max-height:60vh;object-fit:contain;background:#1d120a}
