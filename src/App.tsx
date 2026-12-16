@@ -11,9 +11,10 @@ import { answerHat, applyPhotos, chooseAvatar, commentPost, fetchDiary, likePost
 import { SvgDefs } from './ui/art';
 import { Copa } from './copa/Copa';
 import { GranComedor } from './copa/Ceremonia';
+import { Umbral } from './umbral/Umbral';
 
 const PATH = location.pathname.replace(/\/+$/, '');
-export default function Root() { return PATH === '/gran-comedor' ? <GranComedor /> : <App />; }
+export default function Root() { return PATH === '/gran-comedor' ? <GranComedor /> : PATH === '/umbral' ? <Umbral /> : <App />; }
 
 // En qué pantalla debería estar un invitado según lo que dice la base.
 function stageFor(p: Prof, cur: Stage): Stage {
