@@ -29,7 +29,14 @@ export interface Voto { mision: string; votante: string; entrega: string; create
 export interface Secreta { prof: string; operacion: string; consigna: string; campos: Campo[]; datos: Datos | null; estado: string; nota: string | null; enviada_at: string | null; revisada_at: string | null }
 export interface Presencial { id: string; num: number; titulo: string; icono: string; descripcion: string; maximo: number; puntos: Record<Casa, number | null>; finalizada: boolean; updated_at: string }
 export interface Ajuste { id: string; prof: string | null; casa: Casa | null; puntos: number; motivo: string; anulado: boolean; created_at: string }
+export interface Umbral {
+  abre_at: string; habilitada: boolean; estado: 'abierta' | 'casas' | 'ruleta' | 'decisiones' | 'puntos' | 'finalizada'; ronda: number;
+  casas: Casa[] | null; desempate: boolean; salteadas: Casa[] | null; candidatos: Record<string, string[]> | null; elegidos: string[] | null;
+  ruleta_at: string | null; decisiones: Record<string, 'acepta' | 'rechaza'>; cumplido: Record<string, boolean>; puntos_at: string | null;
+  bono_acepta: number; bono_cumple: number; updated_at: string;
+}
 export interface Datos_ {
+  umbral?: Umbral | null;
   cfg: Cfg; misiones: Mision[]; entregas: Entrega[]; votos: Voto[]; likes: { objetivo: string; prof: string }[];
   comentarios: { id: string; objetivo: string; autor: string; texto: string; created_at: string }[];
   secretas: Secreta[]; presenciales: Presencial[]; ajustes: Ajuste[]; profs: ProfRow[];
@@ -51,6 +58,8 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
     sb.from('copa_ajustes').select('*').order('created_at'),
     sb.from('profesores').select('id,name,label,house,honorario,status,slot').order('slot'),
   ]);
+  // El Umbral es opcional: si todavía no se corrió 06-umbral.sql, la Copa sigue funcionando igual.
+  const um = await sb.from('umbral').select('*').eq('id', 1).maybeSingle();
   const err = q.find(r => r.error)?.error;
   if (err) throw err;
   if (!q[0].data) throw new Error('copa_sin_configurar');
@@ -59,6 +68,7 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
     votos: (q[3].data || []) as Voto[], likes: (q[4].data || []) as any, comentarios: (q[5].data || []) as any,
     secretas: (q[6].data || []) as Secreta[], presenciales: (q[7].data || []) as Presencial[],
     ajustes: (q[8].data || []) as Ajuste[], profs: (q[9].data || []) as ProfRow[],
+    umbral: um.error ? null : (um.data as Umbral | null),
   };
 }
 
@@ -77,7 +87,7 @@ export const secretasAbiertas = (cfg: Cfg, now: number) => now >= T(cfg.secretas
 export const compiten = (d: Datos_) => d.profs.filter(p => !p.honorario && p.house);
 
 /* ── Puntos ── */
-export interface Mov { clave: string; t: string; tipo: 'entrega' | 'voto' | 'recibido' | 'gana' | 'secreta' | 'presencial' | 'ajuste'; prof: string | null; casa: Casa; puntos: number; mision?: string; detalle: string }
+export interface Mov { clave: string; t: string; tipo: 'entrega' | 'voto' | 'recibido' | 'gana' | 'secreta' | 'presencial' | 'ajuste' | 'umbral'; prof: string | null; casa: Casa; puntos: number; mision?: string; detalle: string }
 
 /** Votos válidos por entrega de una misión (excluye propios, misma casa, honorarios e inválidas). */
 export function conteo(d: Datos_, m: Mision) {
@@ -138,7 +148,24 @@ export function movimientos(d: Datos_, now: number): Mov[] {
     const casa = a.casa || P.get(a.prof || '')?.house;
     if (casa) out.push({ clave: `ajuste:${a.id}`, t: a.created_at, tipo: 'ajuste', prof: a.prof, casa, puntos: a.puntos, detalle: `Ajuste: ${a.motivo}` });
   }
+  out.push(...bonosUmbral(d, now));
   return out.sort((a, b) => T(a.t) - T(b.t));
+}
+
+/** Bonos de la Poción de la Redención: cuentan una sola vez, desde que la Dirección asigna los puntos. */
+export function bonosUmbral(d: Datos_, now: number, forzar = false): Mov[] {
+  const u = d.umbral;
+  if (!u || !u.elegidos || !u.casas) return [];
+  if (!forzar && (!u.puntos_at || T(u.puntos_at) > now)) return [];
+  const t = u.puntos_at || new Date(now).toISOString();
+  const out: Mov[] = [];
+  u.elegidos.forEach((pid, i) => {
+    const casa = u.casas![i];
+    if (!casa || u.decisiones?.[pid] !== 'acepta') return;
+    if (u.bono_acepta) out.push({ clave: `umbral:${u.ronda}:${pid}:acepta`, t, tipo: 'umbral', prof: pid, casa, puntos: u.bono_acepta, detalle: 'Umbral: aceptó la Poción de la Redención' });
+    if (u.cumplido?.[pid] && u.bono_cumple) out.push({ clave: `umbral:${u.ronda}:${pid}:cumple`, t, tipo: 'umbral', prof: pid, casa, puntos: u.bono_cumple, detalle: 'Umbral: cumplió el desafío' });
+  });
+  return out;
 }
 
 export function totales(movs: Mov[]) {
@@ -148,7 +175,7 @@ export function totales(movs: Mov[]) {
   for (const m of movs) {
     casas[m.casa] += m.puntos;
     if (m.prof) profs[m.prof] = (profs[m.prof] || 0) + m.puntos;
-    const k = m.tipo === 'secreta' ? 'secreta' : m.tipo === 'presencial' ? 'presencial' : m.tipo === 'ajuste' ? 'ajuste' : 'digital';
+    const k = m.tipo === 'secreta' ? 'secreta' : m.tipo === 'presencial' || m.tipo === 'umbral' ? 'presencial' : m.tipo === 'ajuste' ? 'ajuste' : 'digital';
     porTipo[m.casa][k] += m.puntos;
   }
   return { casas, profs, porTipo };

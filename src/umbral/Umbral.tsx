@@ -2,18 +2,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EVENT_TIME, HOUSE, HouseId, Prof, seedProfs } from '../data';
 import { Crest, HatArt, SvgDefs } from '../ui/art';
 import { ProfFrame, ProfPic } from '../ui/avatar';
-import { CopaDefs, Gem, HourglassRow, ORDEN, useCountUp } from '../copa/art';
+import { CopaDefs, Gem, HourglassRow, ORDEN } from '../copa/art';
 import { applyPhotos, fetchPhotos, fetchPublic, mergeProfs, REMOTE } from '../remote';
+import { Bono, Decision, Fase, PubProf, umbralGet, umbralPost, UmbralError, Vista } from './api';
 import './umbral.css';
 
 /* ─────────────────────────────────────────────────────────────
-   El Umbral de Hogwarts · DEMOSTRACIÓN VISUAL
-   Todo corre en este navegador con datos de ejemplo: no escribe en la base
-   ni suma puntos reales a la Copa. La lógica de selección es la real:
-   las dos casas con menos puntos (desempate al azar) y un profesor por casa.
+   El Umbral de Hogwarts
+   /umbral?codigo=XXXX  → credencial personal (QR). El servidor decide la escena.
+   /umbral?k=CLAVE      → pantalla para la TV (misma clave que el Gran Comedor).
+   /umbral?demo=1       → demostración local con puntajes de ejemplo.
+   Los totales de la Copa nunca se muestran acá: siguen bajo custodia hasta la Gran Final.
    ───────────────────────────────────────────────────────────── */
 
-type Fase = 'bloqueada' | 'esperando' | 'abierta' | 'casas' | 'ruleta' | 'elegidos' | 'decisiones' | 'validacion' | 'puntos' | 'finalizada';
 const FASES: { id: Fase; t: string }[] = [
   { id: 'bloqueada', t: 'Bloqueada por fecha' },
   { id: 'esperando', t: 'Esperando autorización' },
@@ -26,149 +27,165 @@ const FASES: { id: Fase; t: string }[] = [
   { id: 'puntos', t: 'Puntos asignados' },
   { id: 'finalizada', t: 'Finalizada' },
 ];
+export const FASE_T = Object.fromEntries(FASES.map((f, i) => [f.id, `${i + 1}. ${f.t}`])) as Record<Fase, string>;
 const idx = (f: Fase) => FASES.findIndex(x => x.id === f);
 
-type Decision = 'acepta' | 'rechaza';
-type Escenario = 'ejemplo' | 'empate';
-const PUNTAJES: Record<Escenario, Record<HouseId, number>> = {
-  ejemplo: { gryffindor: 170, slytherin: 130, ravenclaw: 95, hufflepuff: 65 },
-  empate: { gryffindor: 150, slytherin: 90, ravenclaw: 90, hufflepuff: 90 },
-};
-const BONO = { acepta: 20, cumple: 80 };
-
-interface Demo {
-  fase: Fase;
-  escenario: Escenario;
-  casas?: HouseId[];          // congeladas al iniciar la selección
-  desempate?: boolean;
-  elegidos?: string[];        // un id por casa, mismo orden que casas
-  decisiones: Record<string, Decision>;
-  cumplido: Record<string, boolean>;
-}
-const KEY = 'umbral-demo-v1';
-const nuevo = (escenario: Escenario = 'ejemplo'): Demo => ({ fase: 'bloqueada', escenario, decisiones: {}, cumplido: {} });
-function cargar(): Demo { try { const j = JSON.parse(localStorage.getItem(KEY) || ''); if (j && j.fase) return j; } catch { /* nada */ } return nuevo(); }
-
 const azar = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 2 ** 32; };
-const esHonorario = (p: Prof) => /^jazm/i.test(p.name.trim());
-const disponibles = (profs: Prof[], h: HouseId) => profs.filter(p => p.house === h && !p.houseUnset && p.status !== 'rechazado' && !esHonorario(p));
-
-/** Las dos casas con menos puntos; empates resueltos al azar. Avisa si alguna no tiene profesores. */
-function elegirCasas(pts: Record<HouseId, number>, profs: Prof[]) {
-  const orden = ORDEN.map(h => ({ h, p: pts[h], r: azar() })).sort((a, b) => a.p - b.p || a.r - b.r);
-  const conProfes = orden.filter(o => disponibles(profs, o.h).length > 0);
-  const casas = conProfes.slice(0, 2).map(o => o.h);
-  const corte = orden[1].p;
-  const desempate = orden.filter(o => o.p === corte).length > 1 && orden.slice(2).some(o => o.p === corte);
-  const salteadas = orden.slice(0, 2).filter(o => !casas.includes(o.h)).map(o => o.h);
-  return { casas, desempate, salteadas };
-}
-
-function puntosDe(d: Demo) {
-  const pts = { ...PUNTAJES[d.escenario] };
-  const bonos: { pid: string; casa: HouseId; n: number; motivo: string }[] = [];
-  (d.elegidos || []).forEach((pid, i) => {
-    const casa = d.casas![i];
-    if (d.decisiones[pid] === 'acepta') {
-      bonos.push({ pid, casa, n: BONO.acepta, motivo: 'Aceptó la Poción de la Redención' });
-      if (d.cumplido[pid]) bonos.push({ pid, casa, n: BONO.cumple, motivo: 'Cumplió el desafío' });
-    }
-  });
-  return { base: pts, bonos };
-}
-
 const sysReduce = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+const userReduce = () => { try { return !!JSON.parse(localStorage.getItem('claustro-magico-v1') || '{}').reduce; } catch { return false; } };
 
-/* ── Datos de los profesores: los reales si hay conexión, si no los de este navegador ── */
-function useProfes() {
+/* ── Retratos: los reales si hay conexión (con las fotos que esta credencial puede ver), si no los del navegador ── */
+function useProfes(code?: string) {
   const [profs, setProfs] = useState<Prof[]>(() => {
     try { const s = JSON.parse(localStorage.getItem('claustro-magico-v1') || ''); if (s?.profs?.length) return s.profs; } catch { /* nada */ }
     return seedProfs();
   });
   useEffect(() => {
     if (!REMOTE) return;
-    (async () => {
+    let vivo = true;
+    const cargar = async () => {
       try {
         const pub = mergeProfs(seedProfs(), await fetchPublic());
         let next = pub;
-        try { const { fotos } = await fetchPhotos(localStorage.getItem('claustro-codigo') || undefined); next = applyPhotos(pub, fotos); } catch { /* sin fotos: siluetas */ }
-        setProfs(next);
+        try { const { fotos } = await fetchPhotos(code); next = applyPhotos(pub, fotos); } catch { /* sin fotos: siluetas */ }
+        if (vivo) setProfs(next);
       } catch { /* sin conexión: quedan los del navegador */ }
-    })();
-  }, []);
+    };
+    cargar();
+    const t = setInterval(cargar, 40 * 60e3);   // los links de las fotos vencen en 1 h
+    return () => { vivo = false; clearInterval(t); };
+  }, [code]);
   return profs;
 }
+/** Prof completo para dibujar (foto, silueta, marco); si no está en la lista usa los datos públicos. */
+const perfil = (profs: Prof[], id: string, pub?: PubProf): Prof | undefined => {
+  const p = profs.find(x => x.id === id);
+  if (p) return pub ? { ...p, name: pub.name || p.name, label: pub.label || p.label, house: pub.house || p.house } : p;
+  return pub ? { id, name: pub.name, label: pub.label, house: pub.house, status: 'confirmado', silhouette: 0, frame: 0, slot: 0, code: '' } : undefined;
+};
 
-/* ════════════════════════════════════════════════════════════ */
+/* ════════════════════════════════════════════════════════════
+   Entrada: decide si es la demo o la ceremonia real
+   ════════════════════════════════════════════════════════════ */
 export function Umbral() {
-  const [d, setD] = useState<Demo>(cargar);
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* nada */ } }, [d]);
-  const profs = useProfes();
-  const reduce = sysReduce() || (() => { try { return JSON.parse(localStorage.getItem('claustro-magico-v1') || '{}').reduce; } catch { return false; } })();
-  const byId = (id?: string) => profs.find(p => p.id === id);
+  const q = new URLSearchParams(location.search);
+  if (q.get('demo') !== null || !REMOTE) return <UmbralDemo />;
+  return <UmbralReal />;
+}
+
+/* ── Ceremonia real ── */
+function UmbralReal() {
+  const q = new URLSearchParams(location.search);
+  const k = q.get('k') || undefined;
+  const code = useMemo(() => {
+    const c = (q.get('codigo') || q.get('c') || '').trim();
+    if (c) { try { localStorage.setItem('claustro-codigo', c); } catch { /* nada */ } return c; }
+    if (k) return undefined;
+    try { return localStorage.getItem('claustro-codigo') || undefined; } catch { return undefined; }
+  }, []);
+  const [v, setV] = useState<Vista>();
+  const [err, setErr] = useState<string>();
+  const [off, setOff] = useState(0);
   const [aviso, setAviso] = useState<string>();
+  const primera = useRef(true);
+  const profs = useProfes(code);
+  const reduce = sysReduce() || userReduce();
 
-  const set = (p: Partial<Demo>) => setD(x => ({ ...x, ...p }));
-  const iniciarSeleccion = (base = d) => {
-    const r = elegirCasas(PUNTAJES[base.escenario], profs);
-    setAviso(r.salteadas.length ? `Atención: ${r.salteadas.map(h => HOUSE[h].name).join(' y ')} no tiene profesores disponibles; pasa a la casa siguiente.` : undefined);
-    return { casas: r.casas, desempate: r.desempate };
+  const cargar = async () => {
+    try {
+      const j = await umbralGet(code, (k ? `?k=${encodeURIComponent(k)}` : '') + (primera.current ? '' : (k ? '&' : '?') + 'poll=1'));
+      primera.current = false;
+      if (j.server_now) setOff(j.server_now - Date.now());
+      setV(j); setErr(undefined);
+    } catch (e: any) {
+      if (e instanceof UmbralError && e.code !== 'sin_conexion') setErr(e.code);
+      // sin conexión: queda la última escena
+    }
   };
-  // El sorteo se hace UNA vez y se guarda; la ruleta solo lo representa.
-  const sortear = (casas: HouseId[]) => casas.map(h => { const c = disponibles(profs, h); return c[Math.floor(azar() * c.length)].id; });
+  useEffect(() => { cargar(); }, []);
+  // Antes de la hora alcanza con mirar cada tanto; durante la ceremonia, cada 2 segundos.
+  useEffect(() => {
+    if (!v) return;
+    const falta = v.abre_at - (Date.now() + off);
+    const ms = v.fase === 'bloqueada' ? Math.max(1000, Math.min(60e3, falta + 500)) : v.fase === 'finalizada' ? 20e3 : 2000;
+    const t = setTimeout(cargar, ms);
+    return () => clearTimeout(t);
+  }, [v]);
 
-  /** Saltar a cualquier estado completando lo que falte (solo para probar la demo). */
-  const ir = (f: Fase) => setD(x => {
-    let y: Demo = { ...x, fase: f };
-    if (idx(f) >= idx('casas') && !y.casas) y = { ...y, ...iniciarSeleccion(y) };
-    if (idx(f) < idx('casas')) y = { ...y, casas: undefined, elegidos: undefined, decisiones: {}, cumplido: {} };
-    if (idx(f) >= idx('elegidos') && !y.elegidos && y.casas) y.elegidos = sortear(y.casas);
-    if (f === 'ruleta' && !y.elegidos && y.casas) y.elegidos = sortear(y.casas);
-    if (idx(f) < idx('ruleta')) y = { ...y, elegidos: undefined, decisiones: {}, cumplido: {} };
-    if (idx(f) >= idx('validacion') && y.elegidos) y.elegidos.forEach(id => { if (!y.decisiones[id]) y.decisiones = { ...y.decisiones, [id]: 'acepta' }; });
-    if (idx(f) < idx('validacion')) y.cumplido = {};
-    if (idx(f) >= idx('puntos') && y.elegidos) y.elegidos.forEach(id => { if (y.decisiones[id] === 'acepta' && y.cumplido[id] === undefined) y.cumplido = { ...y.cumplido, [id]: true }; });
-    return y;
-  });
+  const decidir = async (_pid: string, d: Decision) => {
+    setAviso(undefined);
+    try { await umbralPost(code, { accion: 'decidir', decision: d }); await cargar(); }
+    catch (e: any) { setAviso(e.message); }
+  };
 
-  const elegidos = (d.elegidos || []).map(byId).filter(Boolean) as Prof[];
-  const fase = d.fase;
+  if (err === 'credencial' || (!v && !code && !k && !err)) return <Marco><SinCredencial /></Marco>;
+  if (err) return <Marco><section className="um-scene"><Sombrero modo="duerme" /><p className="um-lead">{err === 'umbral_sin_configurar' ? 'Las puertas del castillo todavía no fueron preparadas.' : 'El Sombrero no responde. Probá de nuevo en un momento.'}</p></section></Marco>;
+  if (!v) return <Marco><section className="um-scene"><Sombrero modo="duerme" /><p className="um-soft">Leyendo tu credencial…</p></section></Marco>;
+  return (
+    <Marco fase={v.fase} reduce={reduce}>
+      <Escena v={v} profs={profs} reduce={reduce} off={off}
+        puedeDecidir={pid => !!v.yo && v.yo.id === pid}
+        onDecidir={decidir} aviso={aviso} />
+    </Marco>
+  );
+}
 
+function SinCredencial() {
+  return (
+    <section className="um-scene">
+      <Sombrero modo="duerme" />
+      <p className="um-lead">Este umbral solo se abre con una credencial.</p>
+      <p className="um-soft">Escaneá el código QR de tu credencial de profesor para continuar.</p>
+    </section>
+  );
+}
+
+function Marco({ children, fase = 'bloqueada', reduce = false, pie }: { children: React.ReactNode; fase?: Fase; reduce?: boolean; pie?: React.ReactNode }) {
   return (
     <div className={'um' + (reduce ? ' rm' : '') + ' um-' + fase}>
       <SvgDefs /><CopaDefs />
       <div className="um-sky" aria-hidden="true"><i /><i /><i /></div>
       <div className="um-mist" aria-hidden="true" />
-      <main className="um-stage" key={fase}>
+      <main className={'um-stage' + (pie ? ' con-pie' : '')} key={fase}>
         <header className="um-head">
           <span className="um-kicker">Ceremonia del Umbral</span>
           <h1>El Umbral de Hogwarts</h1>
         </header>
-
-        {fase === 'bloqueada' && <Bloqueada />}
-        {fase === 'esperando' && <Esperando />}
-        {fase === 'abierta' && <Abierta />}
-        {fase === 'casas' && d.casas && <Casas d={d} aviso={aviso} onInvocar={() => set({ fase: 'ruleta', elegidos: d.elegidos || sortear(d.casas!) })} />}
-        {fase === 'ruleta' && d.casas && d.elegidos && <Ruleta casas={d.casas} elegidos={d.elegidos} profs={profs} reduce={reduce} onFin={() => set({ fase: 'elegidos' })} />}
-        {fase === 'elegidos' && <Revelacion elegidos={elegidos} />}
-        {(fase === 'decisiones' || fase === 'validacion') && <Pocion elegidos={elegidos} d={d} onDecide={(id, v) => setD(x => ({ ...x, decisiones: { ...x.decisiones, [id]: v } }))} />}
-        {fase === 'puntos' && <Puntos d={d} profs={profs} reduce={reduce} />}
-        {fase === 'finalizada' && <Final d={d} profs={profs} />}
+        {children}
       </main>
-
-      <PanelDemo d={d} elegidos={elegidos} ir={ir}
-        habilitar={() => set({ fase: 'abierta' })}
-        fecha={() => set({ fase: 'esperando' })}
-        iniciar={() => set({ fase: 'casas', ...iniciarSeleccion() })}
-        pedir={() => set({ fase: 'decisiones' })}
-        validar={() => set({ fase: 'validacion' })}
-        cumplir={(id, v) => setD(x => ({ ...x, cumplido: { ...x.cumplido, [id]: v } }))}
-        asignar={() => set({ fase: 'puntos' })}
-        cerrar={() => set({ fase: 'finalizada' })}
-        escenario={e => { setAviso(undefined); setD(nuevo(e)); }}
-        reiniciar={() => { setAviso(undefined); setD(nuevo(d.escenario)); }} />
+      {pie}
     </div>
   );
+}
+
+/* ════════════════════════════════════════════════════════════
+   La escena: dibuja lo que dice la vista (real o de la demo)
+   ════════════════════════════════════════════════════════════ */
+export function Escena({ v, profs, reduce, off = 0, onInvocar, puedeDecidir, onDecidir, aviso, onRuletaFin }: {
+  v: Vista; profs: Prof[]; reduce: boolean; off?: number;
+  onInvocar?: () => void; puedeDecidir: (pid: string) => boolean; onDecidir: (pid: string, d: Decision) => void | Promise<void>; aviso?: string;
+  onRuletaFin?: () => void;
+}) {
+  const pubs = Object.values(v.candidatos || {}).flat();
+  const prof = (id: string) => perfil(profs, id, pubs.find(p => p.id === id));
+  const elegidos = (v.elegidos || []).map(prof).filter(Boolean) as Prof[];
+  // La ruleta solo se anima si queda tiempo; quien llega tarde ve directamente a los elegidos.
+  const [ruletaVista, setRuletaVista] = useState(false);
+  const [tarde] = useState(() => v.fase === 'ruleta' && (v.ruleta_resta ?? 0) < 8000);
+  let fase = v.fase;
+  if (fase === 'ruleta' && (ruletaVista || tarde)) fase = 'elegidos';
+  switch (fase) {
+    case 'bloqueada': return <Bloqueada to={v.abre_at} off={off} nombre={v.yo?.nombre} />;
+    case 'esperando': return <Esperando />;
+    case 'abierta': return <Abierta />;
+    case 'casas': return <Casas casas={v.casas || []} desempate={!!v.desempate} salteadas={v.salteadas || []} onInvocar={onInvocar} />;
+    case 'ruleta': return <Ruleta casas={v.casas || []} elegidos={v.elegidos || []} pool={c => (v.candidatos?.[c] || []).map(p => prof(p.id)!).filter(Boolean)} reduce={reduce} onFin={() => { setRuletaVista(true); onRuletaFin?.(); }} />;
+    case 'elegidos': return <Revelacion elegidos={elegidos} />;
+    case 'decisiones': case 'validacion': return <Pocion elegidos={elegidos} v={v} puedeDecidir={puedeDecidir} onDecidir={onDecidir} aviso={aviso} />;
+    case 'puntos': return <Puntos bonos={v.bonos || []} casas={v.casas || []} prof={prof} reduce={reduce} />;
+    case 'finalizada': return <Final elegidos={elegidos} casas={v.casas || []} bonos={v.bonos || []} />;
+  }
+  return null;
 }
 
 /* ── El Sombrero: dormido, despierto o hablando ── */
@@ -184,9 +201,9 @@ function Sombrero({ modo, size }: { modo: 'duerme' | 'despierto' | 'habla'; size
 
 /** Texto que el Sombrero "dice" letra por letra; mientras habla, mueve la boca. */
 function useHabla(lineas: string[], start = true, vel = 34) {
-  const reduce = sysReduce();
-  const [n, setN] = useState(0);      // línea actual
-  const [c, setC] = useState(0);      // letras mostradas
+  const reduce = sysReduce() || userReduce();
+  const [n, setN] = useState(0);
+  const [c, setC] = useState(0);
   const total = lineas.length;
   useEffect(() => {
     if (!start || n >= total) return;
@@ -210,13 +227,14 @@ function Dialogo({ shown }: { shown: string[] }) {
 }
 
 /* ── 1 · Bloqueada por fecha ── */
-function Bloqueada() {
+function Bloqueada({ to, off, nombre }: { to: number; off: number; nombre?: string }) {
   return (
     <section className="um-scene">
       <Sombrero modo="duerme" />
-      <Cuenta to={EVENT_TIME} />
+      <Cuenta to={to} off={off} />
       <div className="um-cred">
         <span className="um-seal" aria-hidden="true">✦</span>
+        {nombre && <p className="um-cred-n">Credencial de {nombre}</p>}
         <p className="um-lead">Tu credencial ha sido reconocida, profesor. Sin embargo, las puertas del castillo aún permanecen selladas.</p>
         <p className="um-soft">Conservá esta credencial. Será necesaria para superar la última prueba antes de ingresar al castillo.</p>
       </div>
@@ -224,9 +242,9 @@ function Bloqueada() {
   );
 }
 
-function Cuenta({ to }: { to: number }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+function Cuenta({ to, off }: { to: number; off: number }) {
+  const [now, setNow] = useState(Date.now() + off);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now() + off), 1000); return () => clearInterval(t); }, [off]);
   const ms = Math.max(0, to - now);
   const u = [
     { n: Math.floor(ms / 864e5), t: 'días' },
@@ -234,13 +252,14 @@ function Cuenta({ to }: { to: number }) {
     { n: Math.floor(ms / 6e4) % 60, t: 'minutos' },
     { n: Math.floor(ms / 1e3) % 60, t: 'segundos' },
   ];
+  const fecha = new Date(to).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', ' ·');
   return (
     <div className="um-cd" role="timer" aria-label={`Faltan ${u[0].n} días, ${u[1].n} horas y ${u[2].n} minutos`}>
       <p className="um-cd-t">Las puertas se abrirán en</p>
       <div className="um-cd-row">
         {u.map(x => <div key={x.t} className="um-cd-c"><b>{String(x.n).padStart(2, '0')}</b><span>{x.t}</span></div>)}
       </div>
-      <p className="um-cd-date">Viernes 25 de diciembre · 21:30</p>
+      <p className="um-cd-date">{fecha.charAt(0).toUpperCase() + fecha.slice(1)} h</p>
     </div>
   );
 }
@@ -269,42 +288,36 @@ function Abierta() {
   );
 }
 
-/* ── 4 · Clasificación y casas elegidas ── */
-function Casas({ d, aviso, onInvocar }: { d: Demo; aviso?: string; onInvocar: () => void }) {
-  const pts = PUNTAJES[d.escenario];
+/* ── 4 · Casas elegidas (sin mostrar puntajes: siguen bajo custodia) ── */
+function Casas({ casas, desempate, salteadas, onInvocar }: { casas: HouseId[]; desempate: boolean; salteadas: HouseId[]; onInvocar?: () => void }) {
   const h = useHabla(['Vaya, vaya... parece que algunas casas necesitan un pequeño empujón para recuperar su honor.', 'El destino ha decidido ofrecerles una última oportunidad.']);
-  const orden = [...ORDEN].sort((a, b) => pts[b] - pts[a]);
   return (
     <section className="um-scene">
       <Sombrero modo={h.talking ? 'habla' : 'despierto'} size="sm" />
       <Dialogo shown={h.shown} />
-      <ol className="um-rank">
-        {orden.map((c, i) => <RankRow key={c} casa={c} pos={i + 1} pts={pts[c]} elegida={d.casas!.includes(c)} />)}
-      </ol>
-      {d.desempate && <p className="um-note">Hubo empate en el último puesto: el destino desempató al azar.</p>}
-      {aviso && <p className="um-alert" role="alert">{aviso}</p>}
-      <button className={'um-btn' + (h.done ? ' ready' : '')} onClick={onInvocar}>
-        <span>Invocar al Sombrero</span>
-      </button>
+      <div className="um-houses">
+        {ORDEN.map(c => {
+          const H = HOUSE[c]; const sel = casas.includes(c);
+          return (
+            <div key={c} className={'um-house' + (sel ? ' sel' : '')} style={{ ['--c' as any]: H.primary, ['--c2' as any]: H.secondary }}>
+              <Crest house={c} size={sel ? 62 : 46} />
+              <b>{H.name}</b>
+              {sel && <em>Elegida por el destino</em>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="um-note">Los relojes de arena señalaron a las dos casas con menos puntos.{desempate ? ' Hubo empate: el destino desempató al azar.' : ''} Los totales siguen bajo custodia hasta la Gran Final.</p>
+      {salteadas.length > 0 && <p className="um-note">{salteadas.map(c => HOUSE[c].name).join(' y ')} no tenía profesores presentes: el destino pasó a la casa siguiente.</p>}
+      {onInvocar
+        ? <button className={'um-btn' + (h.done ? ' ready' : '')} onClick={onInvocar}><span>Invocar al Sombrero</span></button>
+        : <div className="um-wait"><span className="um-dots"><i /><i /><i /></span>La Dirección invocará al Sombrero</div>}
     </section>
-  );
-}
-function RankRow({ casa, pos, pts, elegida, plus }: { casa: HouseId; pos: number; pts: number; elegida?: boolean; plus?: number }) {
-  const n = useCountUp(pts, 1300);
-  const H = HOUSE[casa];
-  return (
-    <li className={'um-rr' + (elegida ? ' sel' : '')} style={{ ['--c' as any]: H.primary, ['--c2' as any]: H.secondary }}>
-      <span className="um-pos">{pos}</span>
-      <Crest house={casa} size={34} />
-      <span className="um-hn">{H.name}{elegida && <em>Elegida por el destino</em>}</span>
-      <b className="um-pts">{n}</b>
-      {plus ? <span className="um-plus" key={plus + '-' + pts}>+{plus}</span> : null}
-    </li>
   );
 }
 
 /* ── 5 · Ruleta ── */
-function Ruleta({ casas, elegidos, profs, reduce, onFin }: { casas: HouseId[]; elegidos: string[]; profs: Prof[]; reduce: boolean; onFin: () => void }) {
+function Ruleta({ casas, elegidos, pool, reduce, onFin }: { casas: HouseId[]; elegidos: string[]; pool: (c: HouseId) => Prof[]; reduce: boolean; onFin: () => void }) {
   const [listos, setListos] = useState(0);
   useEffect(() => { if (listos >= 2) { const t = setTimeout(onFin, reduce ? 600 : 1700); return () => clearTimeout(t); } }, [listos]);
   return (
@@ -312,7 +325,7 @@ function Ruleta({ casas, elegidos, profs, reduce, onFin }: { casas: HouseId[]; e
       <p className="um-lead center">El Sombrero busca entre los retratos...</p>
       <div className="um-reels">
         {casas.map((c, i) => (
-          <Rodillo key={c} casa={c} pool={disponibles(profs, c)} ganador={elegidos[i]} reduce={reduce} demora={i * 700} pasos={26 + i * 7} onStop={() => setListos(n => n + 1)} />
+          <Rodillo key={c} casa={c} pool={pool(c)} ganador={elegidos[i]} reduce={reduce} demora={i * 700} pasos={26 + i * 7} onStop={() => setListos(n => n + 1)} />
         ))}
       </div>
     </section>
@@ -320,8 +333,8 @@ function Ruleta({ casas, elegidos, profs, reduce, onFin }: { casas: HouseId[]; e
 }
 function Rodillo({ casa, pool, ganador, reduce, demora, pasos, onStop }: { casa: HouseId; pool: Prof[]; ganador: string; reduce: boolean; demora: number; pasos: number; onStop: () => void }) {
   const fin = Math.max(0, pool.findIndex(p => p.id === ganador));
-  const L = pool.length;
-  // Arranca en el lugar justo para terminar, después de "pasos" saltos, en el retrato sorteado.
+  const L = Math.max(1, pool.length);
+  // Arranca en el lugar justo para terminar, después de "pasos" saltos, en el retrato ya sorteado.
   const inicio = ((fin - pasos) % L + L * 100) % L;
   const [k, setK] = useState(reduce ? pasos : 0);
   const [stop, setStop] = useState(reduce);
@@ -394,8 +407,11 @@ function Retrato({ p, i, children }: { p: Prof; i: number; children?: React.Reac
 }
 
 /* ── 7-8 · La Poción de la Redención ── */
-function Pocion({ elegidos, d, onDecide }: { elegidos: Prof[]; d: Demo; onDecide: (id: string, v: Decision) => void }) {
-  const espera = d.fase === 'validacion';
+function Pocion({ elegidos, v, puedeDecidir, onDecidir, aviso }: { elegidos: Prof[]; v: Vista; puedeDecidir: (pid: string) => boolean; onDecidir: (id: string, d: Decision) => void | Promise<void>; aviso?: string }) {
+  const espera = v.fase === 'validacion';
+  const [busy, setBusy] = useState<string>();
+  const bA = v.bono_acepta ?? 20, bC = v.bono_cumple ?? 80;
+  const elegir = async (id: string, d: Decision) => { setBusy(id); try { await onDecidir(id, d); } finally { setBusy(undefined); } };
   return (
     <section className="um-scene">
       <div className="um-potion-head">
@@ -406,23 +422,26 @@ function Pocion({ elegidos, d, onDecide }: { elegidos: Prof[]; d: Demo; onDecide
       <p className="um-soft">La valentía será recompensada, pero la decisión es completamente suya.</p>
       <div className="um-duo small">
         {elegidos.map((p, i) => {
-          const v = d.decisiones[p.id];
+          const d = v.decisiones?.[p.id];
           return (
             <Retrato key={p.id} p={p} i={i}>
-              {v ? (
-                <div className={'um-dec ' + v}>{v === 'acepta' ? 'Aceptó el desafío' : 'Rechazó el desafío'}{espera && v === 'acepta' && <small>{d.cumplido[p.id] ? 'Desafío cumplido ✓' : 'Esperando validación de la Dirección'}</small>}</div>
-              ) : (
+              {d ? (
+                <div className={'um-dec ' + d}>{d === 'acepta' ? 'Aceptó el desafío' : 'Rechazó el desafío'}{espera && d === 'acepta' && <small>{v.cumplido?.[p.id] ? 'Desafío cumplido ✓' : 'Esperando validación de la Dirección'}</small>}</div>
+              ) : puedeDecidir(p.id) ? (
                 <div className="um-choose">
-                  <button className="um-yes" onClick={() => onDecide(p.id, 'acepta')}>Acepto el desafío</button>
-                  <button className="um-no" onClick={() => onDecide(p.id, 'rechaza')}>Rechazo el desafío</button>
+                  <button className="um-yes" disabled={!!busy} onClick={() => elegir(p.id, 'acepta')}>Acepto el desafío</button>
+                  <button className="um-no" disabled={!!busy} onClick={() => elegir(p.id, 'rechaza')}>Rechazo el desafío</button>
                 </div>
+              ) : (
+                <div className="um-dec pend"><span className="um-dots"><i /><i /><i /></span> Decidiendo…</div>
               )}
             </Retrato>
           );
         })}
       </div>
+      {aviso && <p className="um-alert" role="alert">{aviso}</p>}
       <div className="um-rules">
-        <p><Gem house="gryffindor" size={13} /> Aceptar: <b>+{BONO.acepta}</b> para su casa. Cumplir el desafío: <b>+{BONO.cumple}</b> más.</p>
+        <p><Gem house="gryffindor" size={13} /> Aceptar: <b>+{bA}</b> para su casa. Cumplir el desafío: <b>+{bC}</b> más.</p>
         <p>Quien prefiera no beber puede cumplir una prueba equivalente que propondrá la Dirección, con el mismo puntaje.</p>
       </div>
     </section>
@@ -444,47 +463,48 @@ function PocionArt() {
   );
 }
 
-/* ── 9 · Puntos ── */
-function Puntos({ d, profs, reduce }: { d: Demo; profs: Prof[]; reduce: boolean }) {
-  const { base, bonos } = puntosDe(d);
+/* ── 9 · Puntos: entran a los relojes, que siguen tapados (Gran Final) ── */
+function Puntos({ bonos, casas, prof, reduce }: { bonos: Bono[]; casas: HouseId[]; prof: (id: string) => Prof | undefined; reduce: boolean }) {
   const [paso, setPaso] = useState(reduce ? bonos.length : 0);
   useEffect(() => {
     if (paso >= bonos.length) return;
-    const t = setTimeout(() => setPaso(paso + 1), paso === 0 ? 1200 : 2300);
+    const t = setTimeout(() => setPaso(paso + 1), paso === 0 ? 1200 : 2400);
     return () => clearTimeout(t);
-  }, [paso]);
-  const tot = { ...base };
-  bonos.slice(0, paso).forEach(b => { tot[b.casa] += b.n; });
-  const orden = [...ORDEN].sort((a, b) => tot[b] - tot[a] || ORDEN.indexOf(a) - ORDEN.indexOf(b));
+  }, [paso, bonos.length]);
   const ult = paso > 0 ? bonos[paso - 1] : undefined;
-  const nombre = (id: string) => profs.find(p => p.id === id)?.name || '';
-  const sinBonos = bonos.length === 0;
+  const suma = (c: HouseId) => bonos.slice(0, paso).filter(b => b.casa === c).reduce((a, b) => a + b.n, 0);
   return (
     <section className="um-scene">
-      <h2 className="um-h2">La Copa se actualiza</h2>
-      <HourglassRow casas={tot} mini />
-      <div className="um-rank live" style={{ height: ORDEN.length * 62 }}>
-        {ORDEN.map(c => (
-          <div key={c} className="um-slot" style={{ transform: `translateY(${orden.indexOf(c) * 62}px)` }}>
-            <RankRow casa={c} pos={orden.indexOf(c) + 1} pts={tot[c]} elegida={d.casas?.includes(c)} plus={ult && ult.casa === c ? ult.n : undefined} />
+      <h2 className="um-h2">La Copa recibe los puntos</h2>
+      <div className="um-glasses">
+        <HourglassRow casas={null} covered mini />
+        {ult && <div className="um-pour" key={paso} style={{ left: `${(ORDEN.indexOf(ult.casa) + .5) * 25}%` }} aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => <span key={i} style={{ ['--i' as any]: i }}><Gem house={ult.casa} size={16} /></span>)}
+        </div>}
+      </div>
+      <div className="um-gain">
+        {casas.map(c => (
+          <div key={c} className={'um-gain-c' + (ult?.casa === c ? ' on' : '')} style={{ ['--c' as any]: HOUSE[c].primary, ['--c2' as any]: HOUSE[c].secondary }}>
+            <Crest house={c} size={34} />
+            <b>+{suma(c)}</b>
+            <span>{HOUSE[c].name}</span>
           </div>
         ))}
       </div>
-      {ult && <div className="um-burst" key={paso}>
-        <div className="um-burst-gems" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <span key={i} style={{ ['--i' as any]: i }}><Gem house={ult.casa} size={18} /></span>)}</div>
-        <p><b>+{ult.n}</b> para {HOUSE[ult.casa].name} · {nombre(ult.pid)}: {ult.motivo.toLowerCase()}</p>
+      {ult && <div className="um-burst" key={'b' + paso}>
+        <p><b>+{ult.n}</b> para {HOUSE[ult.casa].name} · {prof(ult.pid)?.name}: {ult.motivo.toLowerCase()}</p>
       </div>}
-      {sinBonos && <p className="um-note">Ningún representante aceptó el desafío: las casas conservan sus puntos.</p>}
+      {bonos.length === 0 && <p className="um-note">Ningún representante sumó puntos esta vez: las casas conservan los que tenían.</p>}
+      <p className="um-note">Los totales siguen bajo custodia hasta la Gran Final.</p>
       <ul className="um-hist">
-        {bonos.slice(0, paso).map((b, i) => <li key={i}><Gem house={b.casa} size={12} /> <b>+{b.n}</b> {HOUSE[b.casa].name} — {nombre(b.pid)} · {b.motivo}</li>)}
+        {bonos.slice(0, paso).map((b, i) => <li key={i}><Gem house={b.casa} size={12} /> <b>+{b.n}</b> {HOUSE[b.casa].name} — {prof(b.pid)?.name} · {b.motivo}</li>)}
       </ul>
     </section>
   );
 }
 
 /* ── 10 · Finalizada ── */
-function Final({ d, profs }: { d: Demo; profs: Prof[] }) {
-  const { bonos } = puntosDe(d);
+function Final({ elegidos, casas, bonos }: { elegidos: Prof[]; casas: HouseId[]; bonos: Bono[] }) {
   const h = useHabla(['La deuda de honor ha sido saldada.', 'Crucen el umbral, profesores. El castillo los espera.']);
   return (
     <section className="um-scene">
@@ -492,10 +512,10 @@ function Final({ d, profs }: { d: Demo; profs: Prof[] }) {
       <Sombrero modo={h.talking ? 'habla' : 'despierto'} size="sm" />
       <Dialogo shown={h.shown} />
       <div className="um-sum">
-        {(d.elegidos || []).map((id, i) => {
-          const p = profs.find(x => x.id === id); if (!p) return null;
-          const n = bonos.filter(b => b.pid === id).reduce((a, b) => a + b.n, 0);
-          return <p key={id}><Crest house={d.casas![i]} size={22} /> <b>{p.name}</b> · {n ? `+${n} para ${HOUSE[d.casas![i]].name}` : 'sin puntos extra'}</p>;
+        {elegidos.map((p, i) => {
+          const n = bonos.filter(b => b.pid === p.id).reduce((a, b) => a + b.n, 0);
+          const c = casas[i] || p.house;
+          return <p key={p.id}><Crest house={c} size={22} /> <b>{p.name}</b> · {n ? `+${n} para ${HOUSE[c].name}` : 'sin puntos extra'}</p>;
         })}
       </div>
       <p className="um-soft center">La ceremonia del Umbral ha finalizado.</p>
@@ -503,7 +523,95 @@ function Final({ d, profs }: { d: Demo; profs: Prof[] }) {
   );
 }
 
-/* ── Panel de la demostración: hace de "Dirección" para probar los estados ── */
+/* ════════════════════════════════════════════════════════════
+   DEMOSTRACIÓN (solo en este navegador, puntajes de ejemplo)
+   ════════════════════════════════════════════════════════════ */
+type Escenario = 'ejemplo' | 'empate';
+const PUNTAJES: Record<Escenario, Record<HouseId, number>> = {
+  ejemplo: { gryffindor: 170, slytherin: 130, ravenclaw: 95, hufflepuff: 65 },
+  empate: { gryffindor: 150, slytherin: 90, ravenclaw: 90, hufflepuff: 90 },
+};
+const BONO = { acepta: 20, cumple: 80 };
+interface Demo {
+  fase: Fase; escenario: Escenario; casas?: HouseId[]; desempate?: boolean; salteadas?: HouseId[];
+  elegidos?: string[]; decisiones: Record<string, Decision>; cumplido: Record<string, boolean>;
+}
+const KEY = 'umbral-demo-v1';
+const nuevo = (escenario: Escenario = 'ejemplo'): Demo => ({ fase: 'bloqueada', escenario, decisiones: {}, cumplido: {} });
+function cargarDemo(): Demo { try { const j = JSON.parse(localStorage.getItem(KEY) || ''); if (j && j.fase) return j; } catch { /* nada */ } return nuevo(); }
+const esHonorario = (p: Prof) => /^jazm/i.test(p.name.trim());
+const disponibles = (profs: Prof[], h: HouseId) => profs.filter(p => p.house === h && !p.houseUnset && p.status !== 'rechazado' && !esHonorario(p));
+function elegirCasas(pts: Record<HouseId, number>, profs: Prof[]) {
+  const orden = ORDEN.map(h => ({ h, p: pts[h], r: azar() })).sort((a, b) => a.p - b.p || a.r - b.r);
+  const casas = orden.filter(o => disponibles(profs, o.h).length > 0).slice(0, 2).map(o => o.h);
+  const corte = orden[1].p;
+  const desempate = orden.slice(0, 2).some(o => o.p === corte) && orden.slice(2).some(o => o.p === corte);
+  return { casas, desempate, salteadas: orden.slice(0, 2).filter(o => !casas.includes(o.h)).map(o => o.h) };
+}
+function bonosDemo(d: Demo): Bono[] {
+  const out: Bono[] = [];
+  (d.elegidos || []).forEach((pid, i) => {
+    const casa = d.casas![i];
+    if (d.decisiones[pid] === 'acepta') {
+      out.push({ pid, casa, n: BONO.acepta, motivo: 'Aceptó la Poción de la Redención' });
+      if (d.cumplido[pid]) out.push({ pid, casa, n: BONO.cumple, motivo: 'Cumplió el desafío' });
+    }
+  });
+  return out;
+}
+
+function UmbralDemo() {
+  const [d, setD] = useState<Demo>(cargarDemo);
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* nada */ } }, [d]);
+  const profs = useProfes(REMOTE ? (localStorage.getItem('claustro-codigo') || undefined) : undefined);
+  const reduce = sysReduce() || userReduce();
+  const set = (p: Partial<Demo>) => setD(x => ({ ...x, ...p }));
+  const sortear = (casas: HouseId[]) => casas.map(h => { const c = disponibles(profs, h); return c[Math.floor(azar() * c.length)].id; });
+
+  /** Saltar a cualquier estado completando lo que falte (solo para probar la demo). */
+  const ir = (f: Fase) => setD(x => {
+    let y: Demo = { ...x, fase: f };
+    if (idx(f) < idx('casas')) return { ...y, casas: undefined, elegidos: undefined, decisiones: {}, cumplido: {} };
+    if (!y.casas) y = { ...y, ...elegirCasas(PUNTAJES[y.escenario], profs) };
+    if (idx(f) < idx('ruleta')) return { ...y, elegidos: undefined, decisiones: {}, cumplido: {} };
+    if (!y.elegidos) y.elegidos = sortear(y.casas!);
+    if (idx(f) < idx('decisiones')) return { ...y, decisiones: {}, cumplido: {} };
+    if (idx(f) >= idx('validacion')) y.elegidos!.forEach(id => { if (!y.decisiones[id]) y.decisiones = { ...y.decisiones, [id]: 'acepta' }; });
+    if (idx(f) >= idx('puntos')) y.elegidos!.forEach(id => { if (y.decisiones[id] === 'acepta' && y.cumplido[id] === undefined) y.cumplido = { ...y.cumplido, [id]: true }; });
+    return y;
+  });
+
+  const v: Vista = {
+    fase: d.fase, abre_at: EVENT_TIME, casas: d.casas, desempate: d.desempate, salteadas: d.salteadas,
+    candidatos: d.casas ? Object.fromEntries(d.casas.map(c => [c, disponibles(profs, c).map(p => ({ id: p.id, name: p.name, label: p.label, house: p.house }))])) : null,
+    elegidos: d.elegidos, ruleta_resta: 14000, decisiones: d.decisiones, cumplido: d.cumplido,
+    bonos: idx(d.fase) >= idx('puntos') ? bonosDemo(d) : [], bono_acepta: BONO.acepta, bono_cumple: BONO.cumple,
+  };
+  const elegidos = (d.elegidos || []).map(id => profs.find(p => p.id === id)).filter(Boolean) as Prof[];
+
+  return (
+    <Marco fase={d.fase} reduce={reduce} pie={
+      <PanelDemo d={d} elegidos={elegidos} ir={ir}
+        fecha={() => set({ fase: 'esperando' })}
+        habilitar={() => set({ fase: 'abierta' })}
+        iniciar={() => set({ fase: 'casas', ...elegirCasas(PUNTAJES[d.escenario], profs) })}
+        pedir={() => set({ fase: 'decisiones' })}
+        validar={() => set({ fase: 'validacion' })}
+        cumplir={(id, val) => setD(x => ({ ...x, cumplido: { ...x.cumplido, [id]: val } }))}
+        asignar={() => set({ fase: 'puntos' })}
+        cerrar={() => set({ fase: 'finalizada' })}
+        escenario={e => setD(nuevo(e))}
+        reiniciar={() => setD(nuevo(d.escenario))} />
+    }>
+      <Escena v={v} profs={profs} reduce={reduce}
+        onInvocar={() => set({ fase: 'ruleta', elegidos: d.elegidos || sortear(d.casas!) })}
+        onRuletaFin={() => set({ fase: 'elegidos' })}
+        puedeDecidir={() => true}
+        onDecidir={(id, val) => setD(x => ({ ...x, decisiones: { ...x.decisiones, [id]: val } }))} />
+    </Marco>
+  );
+}
+
 function PanelDemo(props: {
   d: Demo; elegidos: Prof[]; ir: (f: Fase) => void;
   fecha: () => void; habilitar: () => void; iniciar: () => void; pedir: () => void; validar: () => void;

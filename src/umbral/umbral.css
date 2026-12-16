@@ -15,7 +15,7 @@
   animation:um-drift 14s ease-in-out infinite alternate}
 @keyframes um-drift{from{transform:translateX(-4%)}to{transform:translateX(4%)}}
 
-.um-stage{position:relative;max-width:520px;margin:0 auto;padding:calc(var(--sat) + 22px) 18px 190px;animation:um-in .7s ease both}
+.um-stage{position:relative;max-width:520px;margin:0 auto;padding:calc(var(--sat) + 22px) 18px calc(var(--sab) + 60px);animation:um-in .7s ease both}
 @keyframes um-in{from{opacity:0;transform:translateY(12px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
 .um-head{text-align:center;margin-bottom:10px}
 .um-kicker{display:block;font-family:var(--fell);font-style:italic;color:var(--gold);letter-spacing:.14em;font-size:13px;text-transform:uppercase}
@@ -188,6 +188,44 @@
 .um-panel-note{margin:0;font-size:12px;color:#5e3519}
 .um-chk{display:flex;align-items:center;gap:6px;width:100%}
 
+/* Real: casas sin puntajes, puntos bajo custodia */
+.um-stage.con-pie{padding-bottom:200px}
+.um-cred-n{margin:0;text-align:center;font-family:var(--fell);color:var(--gold);letter-spacing:.06em;font-size:15px}
+.um-houses{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%;align-items:end}
+.um-house{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;padding:10px 2px;border-radius:12px;opacity:.4;filter:saturate(.4);transition:all .8s}
+.um-house b{font-family:var(--title);font-weight:400;font-size:15px;color:#fff4d8}
+.um-house em{font-family:var(--fell);font-size:11.5px;line-height:1.1;color:var(--gold2)}
+.um-house.sel{opacity:1;filter:none;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 55%,transparent),rgba(10,6,16,.6));
+  box-shadow:0 0 0 1px var(--c2),0 0 26px color-mix(in srgb,var(--c2) 55%,transparent);animation:um-chosen 2.4s ease-in-out infinite,um-rise .9s both}
+.um-house.sel .crest{filter:drop-shadow(0 0 10px color-mix(in srgb,var(--c2) 80%,transparent))}
+.um-glasses{position:relative;width:100%}
+.um-pour{position:absolute;top:-8px;width:0;height:0;z-index:3}
+.um-pour span{position:absolute;left:-8px;animation:um-drop 1.5s cubic-bezier(.4,0,.6,1) both;animation-delay:calc(var(--i) * 70ms)}
+@keyframes um-drop{0%{opacity:0;transform:translate(calc((var(--i) - 6) * 6px),-60px) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translate(0,70px) scale(.4)}}
+.um-gain{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.um-gain-c{display:grid;justify-items:center;gap:2px;padding:10px;border-radius:12px;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 45%,transparent),rgba(10,6,16,.6));border:1px solid color-mix(in srgb,var(--c2) 60%,transparent);transition:box-shadow .5s,transform .5s}
+.um-gain-c.on{box-shadow:0 0 30px color-mix(in srgb,var(--c2) 70%,transparent);transform:scale(1.04)}
+.um-gain-c b{font-family:var(--title);font-weight:400;font-size:32px;color:var(--gold2);line-height:1}
+.um-gain-c span{font-size:13px;color:#e9dab4;text-transform:uppercase;letter-spacing:.08em}
+.um-dec.pend{display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(0,0,0,.3);border:1px dashed rgba(217,178,95,.4);color:#cbb88f}
+.um-choose button:disabled{opacity:.5}
+
 /* Movimiento reducido */
 .um.rm *,.um.rm *::before,.um.rm *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 @media (prefers-reduced-motion:reduce){.um *,.um *::before,.um *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* Admin del Umbral (sobre el pergamino del panel) */
+.um-admin .um-a-casas{list-style:none;padding:0;margin:6px 0;display:grid;gap:4px}
+.um-admin .um-a-casas li{padding:6px 10px;border-radius:8px;background:#fff7e3;border:1px solid #d8c4a0}
+.um-admin .um-a-casas li.sel{border-color:#7a1d0e;background:#fbe9d2}
+.um-admin .um-a-casas em{font-style:normal;color:#7a1d0e;font-weight:600}
+.um-admin .um-a-casas em.warn{color:#a32b14}
+.um-a-prof{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid #e2d2b2}
+.um-a-prof p{margin:2px 0 6px}
+.um-a-esc{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.um-a-esc li{display:flex;align-items:center;gap:8px;font-size:15px}
+.um-a-esc li span{color:#2f6b2a}.um-a-esc li span.no{color:#8a7a62}
+.um-a-qrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.um-a-qr{margin:0;display:grid;gap:6px;justify-items:center;text-align:center;padding:10px;border:1px solid #d8c4a0;border-radius:10px;background:#fff}
+.um-a-qr img,.um-a-qr-ph{width:100%;aspect-ratio:1;image-rendering:pixelated}
+.um-a-qr figcaption{display:grid}.um-a-qr figcaption span{font-size:13px;color:#7d5634}

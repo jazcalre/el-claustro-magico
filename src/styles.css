@@ -406,7 +406,7 @@ p{margin:0}
 .a-stats div{background:#fff;border:1px solid #e2d5bf;border-radius:8px;padding:10px;display:flex;flex-direction:column}
 .a-stats b{font-size:26px;line-height:1}.a-stats span{font-size:13px;color:#6b5847}
 .a-tabs{display:flex;gap:4px;border-bottom:1px solid #e2d5bf;margin-bottom:14px;overflow-x:auto}
-.a-tabs button{background:none;border:0;padding:10px 14px;min-height:44px;font:600 15px var(--modern);color:#6b5847;border-bottom:3px solid transparent}
+.a-tabs button{flex:none;white-space:nowrap;background:none;border:0;padding:10px 14px;min-height:44px;font:600 15px var(--modern);color:#6b5847;border-bottom:3px solid transparent}
 .a-tabs button.on{color:#7a1d0e;border-color:#7a1d0e}
 .a-list{display:grid;gap:12px}
 .a-card{background:#fff;border:1px solid #e2d5bf;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px}

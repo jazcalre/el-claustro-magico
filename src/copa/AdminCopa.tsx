@@ -5,9 +5,10 @@ import { Campo, Datos, TipoCampo, call, copaPost, fmtCorta, fromLocalInput, subi
 import { CopaDefs, Gem, ORDEN } from './art';
 import { Copa, Ficha, FormularioMision } from './Copa';
 import { CeremoniaControl } from './Ceremonia';
+import { UmbralControl } from '../umbral/AdminUmbral';
 
-type Sub = 'resumen' | 'misiones' | 'secretas' | 'presenciales' | 'puntos' | 'ceremonia' | 'vista';
-const SUBS: [Sub, string][] = [['resumen', 'Resumen'], ['misiones', 'Misiones'], ['secretas', 'Secretas'], ['presenciales', 'Presenciales'], ['puntos', 'Puntos'], ['ceremonia', 'Ceremonia'], ['vista', 'Vista previa']];
+type Sub = 'resumen' | 'misiones' | 'secretas' | 'presenciales' | 'puntos' | 'umbral' | 'ceremonia' | 'vista';
+const SUBS: [Sub, string][] = [['resumen', 'Resumen'], ['misiones', 'Misiones'], ['secretas', 'Secretas'], ['presenciales', 'Presenciales'], ['puntos', 'Puntos'], ['umbral', 'Umbral'], ['ceremonia', 'Ceremonia'], ['vista', 'Vista previa']];
 const ESTADOS: Record<string, string> = { bloqueada: 'Bloqueada', abierta: 'Participación abierta', cerrada: 'Entregas cerradas', votacion: 'Votación abierta', finalizada: 'Finalizada' };
 const TIPOS: [TipoCampo, string][] = [['texto', 'Texto corto'], ['largo', 'Texto largo'], ['numero', 'Número'], ['imagen', 'Imagen'], ['video', 'Video (hasta 15 s)'], ['opciones', 'Selector de opciones'], ['profesor', 'Selector de profesores']];
 const SEC_EST: Record<string, string> = { pendiente: 'Sin entregar', enviada: 'Enviada · por revisar', aprobada: 'Aprobada (+20)', rechazada: 'Rechazada' };
@@ -35,6 +36,7 @@ export function AdminCopa({ profs, initial = 'resumen' }: { profs: Prof[]; initi
         {sub === 'secretas' && <Secretas a={a} profs={profs} act={act} name={name} />}
         {sub === 'presenciales' && <Presenciales a={a} act={act} />}
         {sub === 'puntos' && <Puntos a={a} act={act} name={name} />}
+        {sub === 'umbral' && <UmbralControl profs={profs} />}
         {sub === 'ceremonia' && <CeremoniaControl />}
         {sub === 'vista' && <Vista a={a} profs={profs} />}
       </>}
