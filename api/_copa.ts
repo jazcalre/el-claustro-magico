@@ -38,7 +38,7 @@ export interface Umbral {
 export interface Datos_ {
   umbral?: Umbral | null;
   cfg: Cfg; misiones: Mision[]; entregas: Entrega[]; votos: Voto[]; likes: { objetivo: string; prof: string }[];
-  comentarios: { id: string; objetivo: string; autor: string; texto: string; created_at: string }[];
+  comentarios: { id: string; objetivo: string; autor: string; texto: string; created_at: string; responde_a?: string | null }[];
   secretas: Secreta[]; presenciales: Presencial[]; ajustes: Ajuste[]; profs: ProfRow[];
 }
 
@@ -52,7 +52,7 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
     sb.from('entregas').select('*').order('created_at'),
     sb.from('votos').select('*'),
     sb.from('copa_likes').select('objetivo,prof'),
-    sb.from('copa_comentarios').select('id,objetivo,autor,texto,created_at').order('created_at'),
+    sb.from('copa_comentarios').select('*').order('created_at'),   // * : incluye responde_a si ya se corrió el SQL 07
     sb.from('secretas').select('*'),
     sb.from('presenciales').select('*').order('num'),
     sb.from('copa_ajustes').select('*').order('created_at'),
@@ -258,7 +258,7 @@ export function vistaProfesor(d: Datos_, now: number, profId: string | undefined
   const autorEj = d.profs.find(p => p.honorario)?.id || null;
   const social = (obj: string) => ({
     likes: d.likes.filter(l => l.objetivo === obj).map(l => l.prof),
-    comentarios: d.comentarios.filter(c => c.objetivo === obj).map(c => ({ id: c.id, by: c.autor, text: c.texto, t: c.created_at })),
+    comentarios: d.comentarios.filter(c => c.objetivo === obj).map(c => ({ id: c.id, by: c.autor, text: c.texto, t: c.created_at, ...(c.responde_a ? { re: c.responde_a } : {}) })),
   });
 
   const misiones = d.misiones.filter(m => m.activa).map(m => {

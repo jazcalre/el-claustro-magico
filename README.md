@@ -53,3 +53,11 @@ npm run build:artifact  # un solo HTML para la vista previa en Claude → dist-a
 - `api/diario.ts`: feed con links temporales, subida directa de archivos (permiso por archivo), me gusta, comentarios y borrado (autor o admin).
 - `api/google.ts` + `api/_google.ts`: conexión OAuth con Google Fotos (permisos `photoslibrary.appendonly` y `photoslibrary.edit.appcreateddata`). Cada foto/video nuevo del Diario se suma al álbum «El Claustro Mágico»; al borrar la publicación sale del álbum.
 - Variables en Vercel: `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (Secret). La dirección autorizada en Google Cloud es `https://<dominio>/api/google` (el panel de admin la muestra).
+
+## Correspondencia mágica (notificaciones)
+
+- `supabase/07-correspondencia.sql` (solo agrega): tablas `notificaciones`, `notif_eventos`, `notif_suscripciones`, `notif_config`, columna `responde_a` en comentarios del Diario y de la Copa, y un reloj de Supabase (pg_cron + pg_net) que cada 2 minutos llama a `/api/notificaciones?tick=…`.
+- `api/_correo.ts`: guarda las cartas (sin duplicar, nunca por acciones propias) y reparte los avisos del Ministerio a partir de las mismas fechas de la Copa (misiones, votaciones, comunicados, presenciales, Umbral). Las misiones secretas solo le llegan a su profesor.
+- `api/notificaciones.ts`: bandeja, leer / leer todas, suscribir el celular (Web Push).
+- Front: `src/correo/` (campana con contador, centro «Correspondencia mágica», «Responder» comentarios, badge del ícono). `public/sw.js` recibe los push: actualiza el número del ícono y muestra un único aviso silencioso que se reemplaza.
+- Variables en Vercel: `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` (Secret). Sin ellas todo funciona menos los avisos al celular.

@@ -12,6 +12,8 @@ import { SvgDefs } from './ui/art';
 import { Copa } from './copa/Copa';
 import { GranComedor } from './copa/Ceremonia';
 import { Umbral } from './umbral/Umbral';
+import { Campana, Correspondencia } from './correo/Correspondencia';
+import { Carta, Correo, enfocar, fetchCorreo, leer, leerTodas, ponerBadge, renovarAvisos } from './correo/api';
 
 const PATH = location.pathname.replace(/\/+$/, '');
 export default function Root() { return PATH === '/gran-comedor' ? <GranComedor /> : PATH === '/umbral' ? <Umbral /> : <App />; }
@@ -57,6 +59,62 @@ function App() {
     try { const { fotos, vence } = await fetchPhotos(code.current); photosUntil.current = vence; set(st => ({ ...st, profs: applyPhotos(st.profs, fotos) })); }
     catch { /* sin fotos del servidor: seguimos con siluetas */ }
   };
+  // Correspondencia mágica: se consulta cada 20 s con la app a la vista, al volver a ella y cuando llega un aviso.
+  const [correo, setCorreo] = useState<Correo>({ items: [], noLeidas: 0, vapid: null });
+  const [cartas, setCartas] = useState(false);
+  const [copaN, setCopaN] = useState(0);
+  const ir = useRef<string | null>(null);
+  const refreshCorreo = async () => {
+    if (!REMOTE || !code.current) return;
+    try { const c = await fetchCorreo(code.current); setCorreo(c); ponerBadge(c.noLeidas); } catch { /* sin conexión */ }
+  };
+  useEffect(() => {
+    if (!REMOTE) return;
+    try { const u = new URL(location.href); ir.current = u.searchParams.get('ir'); if (ir.current) { u.searchParams.delete('ir'); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch { }
+    refreshCorreo();
+    if (code.current) renovarAvisos(code.current);
+    const iv = setInterval(() => document.visibilityState === 'visible' && refreshCorreo(), 20000);
+    const vis = () => { if (document.visibilityState === 'visible') refreshCorreo(); };
+    document.addEventListener('visibilitychange', vis);
+    const sw = (e: MessageEvent) => {
+      if (e.data?.tipo === 'correspondencia') refreshCorreo();
+      if (e.data?.tipo === 'ir' && e.data.destino) irA(e.data.destino);
+    };
+    navigator.serviceWorker?.addEventListener('message', sw);
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', vis); navigator.serviceWorker?.removeEventListener('message', sw); };
+  }, []);
+  /** Lleva a la publicación, comentario, misión o sección de una carta. */
+  const irA = (destino: string) => {
+    const [sec, a, b, c] = destino.split('/');
+    setCartas(false); setStaff(false); setBig(false); setIntro(false);
+    if (sec === 'umbral') { location.href = '/umbral'; return; }
+    if (sec === 'diario') {
+      set(st => ({ ...st, tab: 'diario' }));
+      diaryUntil.current = 0;
+      refreshDiary().then(() => a && enfocar(a, b));
+    } else if (sec === 'copa') {
+      setCopaOpen(a === 'secreta' ? 'secreta' : a || undefined);
+      setCopaN(n => n + 1);   // vuelve a consultar la Copa para traer lo último
+      set(st => ({ ...st, tab: 'copa' }));
+      if (b) enfocar(b, c);
+    }
+  };
+  const abrirCarta = (c: Carta) => {
+    if (!c.leida && code.current) {
+      setCorreo(x => { const n = Math.max(0, x.noLeidas - 1); ponerBadge(n); return { ...x, noLeidas: n, items: x.items.map(i => i.id === c.id ? { ...i, leida: true } : i) }; });
+      leer(code.current, [c.id]).catch(() => { });
+    }
+    irA(c.destino);
+  };
+  const leerTodo = () => {
+    if (!code.current) return;
+    setCorreo(x => ({ ...x, noLeidas: 0, items: x.items.map(i => ({ ...i, leida: true })) }));
+    ponerBadge(0);
+    leerTodas(code.current).then(refreshCorreo, () => refreshCorreo());
+  };
+  // Si la app se abrió tocando un aviso, va directo a esa carta cuando el invitado ya está adentro.
+  useEffect(() => { if (s.stage === 'app' && ir.current) { const d = ir.current; ir.current = null; irA(d); } }, [s.stage]);
+
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 5000); return () => clearTimeout(t); }, [notice]);
 
   // Etapa 2: los datos compartidos vienen de Supabase.
@@ -150,7 +208,7 @@ function App() {
       ? <Diary me={me} profs={s.profs} posts={s.posts} setPosts={f => set(st => ({ ...st, posts: f(st.posts) }))}
           remote={REMOTE ? {
             like: id => { likePost(code.current!, id).then(refreshDiary, (e: Error) => { setNotice(e.message); refreshDiary(); }); },
-            comment: (id, t) => { commentPost(code.current!, id, t).then(refreshDiary, (e: Error) => { setNotice(e.message); refreshDiary(); }); },
+            comment: (id, t, re) => { commentPost(code.current!, id, t, re).then(refreshDiary, (e: Error) => { setNotice(e.message); refreshDiary(); }); },
             publish: async (text, media) => {
               const r = await publishPost(code.current!, text, media);
               setNotice(r.google ? 'Publicado en el Diario y sumado al álbum de Google Fotos.' : 'Publicado en el Diario del Claustro.');
@@ -159,7 +217,7 @@ function App() {
           } : undefined}
           onOficial={enlace => { setCopaOpen(enlace.split('/')[1]); set(st => ({ ...st, tab: 'copa' })); }} />
       : s.tab === 'copa'
-        ? (REMOTE ? <Copa code={code.current} me={me} profs={s.profs} open={copaOpen} setOpen={setCopaOpen} notice={setNotice} /> : <main className="copa"><p className="info">La Copa de las Casas funciona con la base real del Claustro.</p></main>)
+        ? (REMOTE ? <Copa key={copaN} code={code.current} me={me} profs={s.profs} open={copaOpen} setOpen={setCopaOpen} notice={setNotice} /> : <main className="copa"><p className="info">La Copa de las Casas funciona con la base real del Claustro.</p></main>)
       : s.tab === 'perfil'
         ? <Profile me={me} reduce={s.reduce} onReduce={b => set(st => ({ ...st, reduce: b }))} onPhoto={async photo => {
           if (REMOTE) await uploadPhoto('selfie', me.id, photo, code.current);
@@ -175,6 +233,8 @@ function App() {
     view = staff ? <Gallery profs={s.profs} me={s.me} view onBack={() => setStaff(false)} onOpen={() => { }} /> : (
       <div className="shell">
         <div key={s.tab} className="tab-fade">{tabView}</div>
+        {REMOTE && code.current && <Campana n={correo.noLeidas} onOpen={() => { setCartas(true); refreshCorreo(); }} />}
+        {cartas && code.current && <Correspondencia correo={correo} profs={s.profs} me={me} code={code.current} onClose={() => setCartas(false)} onGo={abrirCarta} onReadAll={leerTodo} />}
         <Nav tab={s.tab} onTab={tab => { if (tab === 'inicio' && s.tab !== 'inicio' && !reduce) { setIntro(true); setIntroShown(true); } else if (tab !== 'inicio') setIntroShown(false); set(st => ({ ...st, tab })); if (tab === 'copa') setCopaOpen(undefined); if (tab === 'diario') refreshDiary(); }} />
         {intro && !reduce && <HomeIntro onDone={() => setIntro(false)} />}
         {big && <BigMap me={me} profs={s.profs} onClose={() => setBig(false)} />}

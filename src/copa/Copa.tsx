@@ -6,6 +6,8 @@ import { compressVideo } from '../video';
 import { Crest, Icon } from '../ui/art';
 import { Avatar } from '../ui/avatar';
 import { Campo, CopaV, Datos, EntregaV, MisionV, SecretaV, copaPost, fetchCopa, fmtCorta, fmtDia, fmtFecha, subirArchivo } from './api';
+import { Comentarios } from '../correo/Comentarios';
+import { useFoco } from '../correo/api';
 import { CopaDefs, Gem, HourglassRow, Lock, MinistrySeal, ORDEN, PruebaIcon, Skull } from './art';
 
 const N2 = (n: number) => String(n).padStart(2, '0');
@@ -329,7 +331,7 @@ export function Ficha({ m, e, profs, ejemplo = false, foot }: { m: { estilo?: st
   const rest = campos.filter(c => !used.has(c.id) && d[c.id] !== undefined && d[c.id] !== '' && c.tipo !== 'imagen' && c.tipo !== 'video');
   const media = img && d[img.id];
   return (
-    <article className={`ficha f-${estilo}` + (e.gana ? ' winner' : '') + (ejemplo ? ' ejemplo' : '')}>
+    <article id={e.id ? 'obj-' + e.id : undefined} className={`ficha f-${estilo}` + (e.gana ? ' winner' : '') + (ejemplo ? ' ejemplo' : '')}>
       {estilo === 'profeta' && <div className="masthead"><span>EL PROFETA</span><small>Edición extraordinaria · Diciembre de 2026</small></div>}
       {ejemplo && <p className="ej-badge"><b>Ejemplo de la Dirección</b><span>Publicación honorífica · Fuera de competencia</span></p>}
       {e.gana && <p className="win-badge">Entrega ganadora</p>}
@@ -370,7 +372,7 @@ function Galeria({ v, m, me, profs, code, notice, reload, preview }: { v: CopaV;
     setBusy(undefined);
   };
   const votada = lista.find(e => e.id === m.miVoto);
-  const social = (obj: { id: string; likes: string[]; comentarios: any[] }) => reveladas ? <Social obj={obj} me={me} profs={profs} busy={busy === obj.id} onLike={() => act({ accion: 'like', objetivo: obj.id })} onComment={t => act({ accion: 'comentar', objetivo: obj.id, texto: t })} /> : null;
+  const social = (obj: { id: string; likes: string[]; comentarios: any[] }) => reveladas ? <Social obj={obj} me={me} profs={profs} busy={busy === obj.id} onLike={() => act({ accion: 'like', objetivo: obj.id })} onComment={(t, re) => act({ accion: 'comentar', objetivo: obj.id, texto: t, ...(re ? { responde_a: re } : {}) })} /> : null;
   return (
     <section className="mi-body gal">
       <h2 className="gal-t">{m.galeria}</h2>
@@ -407,10 +409,11 @@ function Galeria({ v, m, me, profs, code, notice, reload, preview }: { v: CopaV;
 }
 const tituloDe = (m: MisionV, e: EntregaV) => { const c = m.campos?.find(x => x.tipo === 'texto'); return c ? e.datos[c.id] : 'la entrega elegida'; };
 
-function Social({ obj, me, profs, busy, onLike, onComment }: { obj: { likes: string[]; comentarios: { by: string; text: string }[] }; me: Prof; profs: Prof[]; busy: boolean; onLike: () => void; onComment: (t: string) => void }) {
+function Social({ obj, me, profs, busy, onLike, onComment }: { obj: { id: string; likes: string[]; comentarios: { id?: string; by: string; text: string; re?: string }[] }; me: Prof; profs: Prof[]; busy: boolean; onLike: () => void; onComment: (t: string, re?: string) => void }) {
   const liked = obj.likes.includes(me.id);
   const [open, setOpen] = useState(false);
-  const [txt, setTxt] = useState('');
+  const foco = useFoco();
+  useEffect(() => { if (foco?.obj === obj.id && foco.cmt) setOpen(true); }, [foco?.n]);
   return (
     <div className="f-social">
       <div className="post-act">
@@ -419,15 +422,7 @@ function Social({ obj, me, profs, busy, onLike, onComment }: { obj: { likes: str
         <button className="icon-btn" aria-label="Comentar" onClick={() => setOpen(o => !o)}><Icon name="comment" /></button>
         <span className="lk">{obj.comentarios.length || ''}</span>
       </div>
-      {open && (
-        <div className="comments">
-          {obj.comentarios.map((c, i) => { const cp = profs.find(p => p.id === c.by); return <div key={i} className="cmt"><Avatar p={cp} size={26} /><p><strong>{cp?.name}</strong> {c.text}</p></div>; })}
-          <form onSubmit={e => { e.preventDefault(); if (txt.trim()) { onComment(txt.trim()); setTxt(''); } }}>
-            <input value={txt} onChange={e => setTxt(e.target.value)} placeholder="Escribí un comentario…" aria-label="Comentario" />
-            <button className="link" disabled={!txt.trim()}>Publicar</button>
-          </form>
-        </div>
-      )}
+      {open && <Comentarios items={obj.comentarios} profs={profs} me={me} size={26} onSend={onComment} />}
     </div>
   );
 }

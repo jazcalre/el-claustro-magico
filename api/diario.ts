@@ -10,9 +10,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 import { addToAlbum, connection, removeFromAlbum } from './_google.js';
 import { cargar, comunicados } from './_copa.js';
+import { notificar, retirar } from './_correo.js';
 
 const BUCKET = 'diario';
 const TTL = 60 * 60;
+const UUID = /^[0-9a-f-]{36}$/;
 const TYPES: Record<string, { kind: 'image' | 'video'; ext: string }> = {
   'image/jpeg': { kind: 'image', ext: 'jpg' }, 'image/png': { kind: 'image', ext: 'png' }, 'image/webp': { kind: 'image', ext: 'webp' }, 'image/gif': { kind: 'image', ext: 'gif' },
   'video/mp4': { kind: 'video', ext: 'mp4' }, 'video/quicktime': { kind: 'video', ext: 'mov' }, 'video/webm': { kind: 'video', ext: 'webm' },
@@ -46,7 +48,11 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     const [{ data: posts, error: e1 }, { data: likes, error: e2 }, { data: cmts, error: e3 }] = await Promise.all([
       sb.from('publicaciones').select('id,autor,texto,media,created_at').order('created_at', { ascending: false }).limit(300),
       sb.from('me_gusta').select('publicacion,prof'),
-      sb.from('comentarios').select('publicacion,autor,texto,created_at').order('created_at'),
+      // responde_a llega con el SQL 07; si todavía no se corrió, se lee como antes.
+      (async () => {
+        const r = await sb.from('comentarios').select('id,publicacion,autor,texto,created_at,responde_a').order('created_at');
+        return r.error ? await sb.from('comentarios').select('id,publicacion,autor,texto,created_at').order('created_at') : r;
+      })(),
     ]);
     if (e1 || e2 || e3) throw e1 || e2 || e3;
     const paths = (posts || []).flatMap((p: any) => (p.media as Media[]).map(m => m.path));
@@ -66,7 +72,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
           id: p.id, by: p.autor, text: p.texto, t: Date.parse(p.created_at),
           media: (p.media as Media[]).filter(m => urls.has(m.path)).map(m => ({ type: m.type, src: urls.get(m.path)!, google: !!m.google_id })),
           likes: (likes || []).filter((l: any) => l.publicacion === p.id).map((l: any) => l.prof),
-          comments: (cmts || []).filter((c: any) => c.publicacion === p.id).map((c: any) => ({ by: c.autor, text: c.texto })),
+          comments: (cmts || []).filter((c: any) => c.publicacion === p.id).map((c: any) => ({ id: c.id, by: c.autor, text: c.texto, ...(c.responde_a ? { re: c.responde_a } : {}) })),
         })),
       },
     };
@@ -101,6 +107,14 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     let google = 0, googleError = false;
     try { google = await pushToGoogle(sb, { id: post.id, autor: who.profId, texto, media }); }
     catch (e: any) { googleError = true; console.error('google', e?.message || e); }
+    // Correspondencia: el resto del Claustro se entera de la publicación nueva.
+    const { data: otros } = await sb.from('profesores').select('id').neq('id', who.profId).neq('status', 'rechazado');
+    const fotos = media.filter(m => m.type === 'image').length, videos = media.length - fotos;
+    const adj = [fotos ? `${fotos} ${fotos === 1 ? 'foto' : 'fotos'}` : '', videos ? `${videos} ${videos === 1 ? 'video' : 'videos'}` : ''].filter(Boolean).join(' y ');
+    await notificar(sb, (otros || []).map((o: any) => ({
+      para: o.id, de: who.profId!, tipo: 'publicacion' as const, clave: `pub:${post.id}`, texto: 'publicó en El Diario Encantado',
+      extracto: texto || (adj ? `Compartió ${adj}` : null), destino: `diario/${post.id}`, publicacion: post.id,
+    })));
     return { status: 200, json: { ok: true, id: post.id, google, googleError } };
   }
 
@@ -109,11 +123,17 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
 
   if (accion === 'like') {
     if (!who.profId) return { status: 403, json: { error: 'sin_permiso' } };
+    const { data: post } = await sb.from('publicaciones').select('autor,texto').eq('id', id).maybeSingle();
     const { data: ya } = await sb.from('me_gusta').select('prof').eq('publicacion', id).eq('prof', who.profId).maybeSingle();
     const { error } = ya
       ? await sb.from('me_gusta').delete().eq('publicacion', id).eq('prof', who.profId)
       : await sb.from('me_gusta').insert({ publicacion: id, prof: who.profId });
     if (error) throw error;
+    if (post) {
+      const clave = `like:${id}:${who.profId}`;
+      if (ya) await retirar(sb, post.autor, clave);
+      else await notificar(sb, [{ para: post.autor, de: who.profId, tipo: 'reaccion', clave, texto: 'reaccionó a tu publicación', extracto: post.texto || null, destino: `diario/${id}`, publicacion: id }]);
+    }
     return { status: 200, json: { ok: true, liked: !ya } };
   }
 
@@ -121,9 +141,21 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     if (!who.profId) return { status: 403, json: { error: 'sin_permiso' } };
     const texto = String(body.texto || '').trim().slice(0, 500);
     if (!texto) return { status: 400, json: { error: 'vacio' } };
-    const { error } = await sb.from('comentarios').insert({ publicacion: id, autor: who.profId, texto });
+    const reId = UUID.test(String(body.responde_a || '')) ? String(body.responde_a) : null;
+    const [{ data: post }, { data: padre }] = await Promise.all([
+      sb.from('publicaciones').select('autor').eq('id', id).maybeSingle(),
+      reId ? sb.from('comentarios').select('id,autor,texto').eq('id', reId).eq('publicacion', id).maybeSingle() : Promise.resolve({ data: null as any }),
+    ]);
+    const fila: any = { publicacion: id, autor: who.profId, texto };
+    if (padre) fila.responde_a = padre.id;
+    const { data: cm, error } = await sb.from('comentarios').insert(fila).select('id').single();
     if (error) throw error;
-    return { status: 200, json: { ok: true } };
+    // Correspondencia: a quien escribió el comentario respondido y al autor de la publicación (una carta por persona).
+    const avisos: any[] = [];
+    if (padre) avisos.push({ para: padre.autor, de: who.profId, tipo: 'respuesta', clave: `cmt:${cm.id}`, texto: 'respondió tu comentario', extracto: texto, destino: `diario/${id}/${cm.id}`, publicacion: id });
+    if (post && post.autor !== padre?.autor) avisos.push({ para: post.autor, de: who.profId, tipo: 'comentario', clave: `cmt:${cm.id}`, texto: 'comentó tu publicación', extracto: texto, destino: `diario/${id}/${cm.id}`, publicacion: id });
+    await notificar(sb, avisos);
+    return { status: 200, json: { ok: true, id: cm.id } };
   }
 
   if (accion === 'borrar') {

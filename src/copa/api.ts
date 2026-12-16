@@ -7,7 +7,7 @@ export type TipoCampo = 'texto' | 'largo' | 'numero' | 'imagen' | 'video' | 'opc
 export interface Campo { id: string; tipo: TipoCampo; etiqueta: string; requerido: boolean; opciones?: string[]; ayuda?: string }
 export interface MediaV { type: 'image' | 'video'; src: string }
 export type Datos = Record<string, any>;
-export interface Social { likes: string[]; comentarios: { id: string; by: string; text: string; t: string }[] }
+export interface Social { likes: string[]; comentarios: { id: string; by: string; text: string; t: string; re?: string }[] }
 export interface EntregaV extends Social { id: string; autor: string; casa: HouseId; datos: Datos; puedoVotar: boolean; votos?: number; gana?: boolean; t: string }
 export interface MisionV {
   id: string; num: number; estado: Estado; unlock_at: string;

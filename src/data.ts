@@ -134,7 +134,7 @@ export const SLOTS: { x: number; y: number; a: number }[] = [
   { x: 580, y: 560, a: -20 },
 ];
 
-export interface Comment { by: string; text: string }
+export interface Comment { id?: string; by: string; text: string; re?: string }   // re: comentario al que responde
 export interface Post {
   id: string;
   by: string;

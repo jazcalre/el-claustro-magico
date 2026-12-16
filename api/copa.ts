@@ -11,6 +11,7 @@ import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 import {
   CASAS, Campo, Casa, cargar, campeon, compiten, conteo, estadoDe, firmar, mediaDe, movimientos, secretasAbiertas, totales, validar, vistaProfesor,
 } from './_copa.js';
+import { notificar, retirar } from './_correo.js';
 
 const TYPES: Record<string, { kind: 'image' | 'video'; ext: string }> = {
   'image/jpeg': { kind: 'image', ext: 'jpg' }, 'image/png': { kind: 'image', ext: 'png' }, 'image/webp': { kind: 'image', ext: 'webp' }, 'image/gif': { kind: 'image', ext: 'gif' },
@@ -166,19 +167,35 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     if (!m || !m.activa) return bad('publicacion_invalida');
     const est = estadoDe(m, now);
     if (est !== 'votacion' && est !== 'finalizada') return bad('fuera_de_plazo');
+    // Correspondencia: autor de la entrega (o la Dirección, autora del ejemplo).
+    const autor = obj.startsWith('ej:') ? d.profs.find(p => p.honorario)?.id : d.entregas.find(x => x.id === obj)?.prof;
+    const deMision = `la Misión ${String(m.num).padStart(2, '0')}`;
+    const destino = `copa/${m.id}/${obj}`;
     if (accion === 'like') {
       const ya = d.likes.some(l => l.objetivo === obj && l.prof === who.profId);
       const { error } = ya
         ? await sb.from('copa_likes').delete().eq('objetivo', obj).eq('prof', who.profId)
         : await sb.from('copa_likes').insert({ objetivo: obj, prof: who.profId });
       if (error && (error as any).code !== '23505') throw error;
+      if (autor) {
+        const clave = `clike:${obj}:${who.profId}`;
+        if (ya) await retirar(sb, autor, clave);
+        else await notificar(sb, [{ para: autor, de: who.profId, tipo: 'reaccion', clave, texto: `reaccionó a tu entrega de ${deMision}`, destino }]);
+      }
       return ok({ ok: true, liked: !ya });
     }
     const texto = String(body.texto || '').trim().slice(0, 500);
     if (!texto) return bad('vacio');
-    const { error } = await sb.from('copa_comentarios').insert({ objetivo: obj, autor: who.profId, texto });
+    const padre = body.responde_a ? d.comentarios.find(c => c.id === String(body.responde_a) && c.objetivo === obj) : undefined;
+    const fila: any = { objetivo: obj, autor: who.profId, texto };
+    if (padre) fila.responde_a = padre.id;
+    const { data: cm, error } = await sb.from('copa_comentarios').insert(fila).select('id').single();
     if (error) throw error;
-    return ok();
+    const avisos: any[] = [];
+    if (padre) avisos.push({ para: padre.autor, de: who.profId, tipo: 'respuesta', clave: `ccmt:${cm.id}`, texto: `respondió tu comentario en ${deMision}`, extracto: texto, destino: `${destino}/${cm.id}` });
+    if (autor && autor !== padre?.autor) avisos.push({ para: autor, de: who.profId, tipo: 'comentario', clave: `ccmt:${cm.id}`, texto: `comentó tu entrega de ${deMision}`, extracto: texto, destino: `${destino}/${cm.id}` });
+    await notificar(sb, avisos);
+    return ok({ ok: true, id: cm.id });
   }
 
   if (accion === 'secreta_entregar') {

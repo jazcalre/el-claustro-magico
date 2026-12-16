@@ -217,7 +217,7 @@ export function agoText(t: number) {
   const d = Math.round(h / 24);
   return d === 1 ? 'Ayer' : `Hace ${d} días`;
 }
-type ApiPost = { id: string; by: string; text: string; t: number; media: { type: 'image' | 'video'; src: string }[]; likes: string[]; comments: { by: string; text: string }[] };
+type ApiPost = { id: string; by: string; text: string; t: number; media: { type: 'image' | 'video'; src: string }[]; likes: string[]; comments: { id?: string; by: string; text: string; re?: string }[] };
 export async function fetchDiary(code?: string): Promise<{ posts: Post[]; vence: number }> {
   const j = await api('GET', code, undefined, '/api/diario');
   const oficiales: Post[] = (j.oficiales || []).map((o: { id: string; t: number; text: string; enlace: string }) => ({ id: o.id, by: 'ministerio', text: o.text, t: o.t, ago: agoText(o.t), media: [], likes: [], comments: [], oficial: o.enlace }));
@@ -243,7 +243,7 @@ export async function publishPost(code: string, text: string, media: Post['media
   return api('POST', code, { accion: 'publicar', texto: text, media: prep.map((p, i) => ({ type: media[i].type, path: p.path, mime: archivos[i].contentType })) }, '/api/diario');
 }
 export const likePost = (code: string, id: string) => api('POST', code, { accion: 'like', id }, '/api/diario');
-export const commentPost = (code: string, id: string, texto: string) => api('POST', code, { accion: 'comentar', id, texto }, '/api/diario');
+export const commentPost = (code: string, id: string, texto: string, responde_a?: string) => api('POST', code, { accion: 'comentar', id, texto, ...(responde_a ? { responde_a } : {}) }, '/api/diario');
 export const deletePost = (id: string, code?: string) => api('POST', code, { accion: 'borrar', id }, '/api/diario');
 
 /* ── Google Fotos (solo admin) ── */

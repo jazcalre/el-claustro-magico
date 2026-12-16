@@ -10,6 +10,8 @@ import { Avatar, ProfFrame, avatarOf } from '../ui/avatar';
 import ConfluenciaMap from '../ui/ConfluenciaMap';
 import { InstallGuide } from './intro';
 import { CopaIcon, MinistrySeal } from '../copa/art';
+import { Comentarios } from '../correo/Comentarios';
+import { useFoco } from '../correo/api';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -152,16 +154,18 @@ function WaIcon() {
 }
 
 /* ---------- Diario Encantado ---------- */
-function PostCard({ post, profs, me, onLike, onComment }: { post: Post; profs: Prof[]; me: Prof; onLike: () => void; onComment: (t: string) => void }) {
+function PostCard({ post, profs, me, onLike, onComment }: { post: Post; profs: Prof[]; me: Prof; onLike: () => void; onComment: (t: string, re?: string) => void }) {
   const by = profs.find(p => p.id === post.by);
   const liked = post.likes.includes(me.id);
   const [open, setOpen] = useState(false);
-  const [txt, setTxt] = useState('');
   const [burst, setBurst] = useState(false);
+  // Al llegar desde la Correspondencia mágica a un comentario, se abren los comentarios.
+  const foco = useFoco();
+  useEffect(() => { if (foco?.obj === post.id && foco.cmt) setOpen(true); }, [foco?.n]);
   const firstLiker = profs.find(p => p.id === post.likes.find(x => x !== me.id));
   const like = () => { if (!liked) { setBurst(true); setTimeout(() => setBurst(false), 700); } onLike(); };
   return (
-    <article className="post">
+    <article className="post" id={'obj-' + post.id}>
       <header className="post-h">
         <Avatar p={by} size={42} />
         <div><strong>{by?.name}</strong><span>{by?.label} · {post.ago}</span></div>
@@ -189,15 +193,7 @@ function PostCard({ post, profs, me, onLike, onComment }: { post: Post; profs: P
       </p>
       {post.media.length > 0 && <p className="post-text"><strong>{by?.name}</strong> {post.text}</p>}
       {post.comments.length > 0 && !open && <button className="link muted" onClick={() => setOpen(true)}>Ver {post.comments.length === 1 ? 'el comentario' : `los ${post.comments.length} comentarios`}</button>}
-      {open && (
-        <div className="comments">
-          {post.comments.map((c, i) => { const cp = profs.find(p => p.id === c.by); return <div key={i} className="cmt"><Avatar p={cp} size={28} /><p><strong>{cp?.name}</strong> {c.text}</p></div>; })}
-          <form onSubmit={e => { e.preventDefault(); if (txt.trim()) { onComment(txt.trim()); setTxt(''); } }}>
-            <input value={txt} onChange={e => setTxt(e.target.value)} placeholder="Escribí un comentario…" aria-label="Comentario" />
-            <button className="link" disabled={!txt.trim()}>Publicar</button>
-          </form>
-        </div>
-      )}
+      {open && <Comentarios items={post.comments} profs={profs} me={me} onSend={onComment} canReply={!post.local} />}
       {post.local && <p className="proto-note">Solo en este dispositivo (prototipo).</p>}
     </article>
   );
@@ -206,7 +202,7 @@ function PostCard({ post, profs, me, onLike, onComment }: { post: Post; profs: P
 /** Comunicado institucional del Ministerio de Magia (Copa de las Casas). */
 function Oficial({ post, onOpen }: { post: Post; onOpen: () => void }) {
   return (
-    <article className="post oficial">
+    <article className="post oficial" id={'obj-' + post.id}>
       <header className="post-h">
         <MinistrySeal size={42} />
         <div><strong>Ministerio de Magia</strong><span>Comunicado oficial · {post.ago}</span></div>
@@ -293,7 +289,7 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
   );
 }
 
-export interface DiaryRemote { like: (id: string) => void; comment: (id: string, t: string) => void; publish: (text: string, media: Post['media']) => Promise<void> }
+export interface DiaryRemote { like: (id: string) => void; comment: (id: string, t: string, re?: string) => void; publish: (text: string, media: Post['media']) => Promise<void> }
 export function Diary({ me, profs, posts, setPosts, remote, onOficial }: { me: Prof; profs: Prof[]; posts: Post[]; setPosts: (f: (p: Post[]) => Post[]) => void; remote?: DiaryRemote; onOficial?: (enlace: string) => void }) {
   const [compose, setCompose] = useState(false);
   const sorted = [...posts].sort((a, b) => b.t - a.t);
@@ -302,7 +298,6 @@ export function Diary({ me, profs, posts, setPosts, remote, onOficial }: { me: P
     <main className="diary">
       <header className="dy-top">
         <Logo size={44} className="dy-castle" title="El Claustro Mágico" />
-        <button className="icon-btn" aria-label="Notificaciones"><Icon name="bell" /></button>
       </header>
       <div className="stories" role="list" aria-label="Historias">
         <button className="story" role="listitem" onClick={() => setCompose(true)}>
@@ -317,7 +312,7 @@ export function Diary({ me, profs, posts, setPosts, remote, onOficial }: { me: P
         {sorted.map(post => post.oficial !== undefined ? <Oficial key={post.id} post={post} onOpen={() => onOficial?.(post.oficial!)} /> : (
           <PostCard key={post.id} post={post} profs={profs} me={me}
             onLike={() => { setPosts(ps => ps.map(x => x.id === post.id ? { ...x, likes: x.likes.includes(me.id) ? x.likes.filter(i => i !== me.id) : [...x.likes, me.id] } : x)); remote?.like(post.id); }}
-            onComment={t => { setPosts(ps => ps.map(x => x.id === post.id ? { ...x, comments: [...x.comments, { by: me.id, text: t }] } : x)); remote?.comment(post.id, t); }} />
+            onComment={(t, re) => { setPosts(ps => ps.map(x => x.id === post.id ? { ...x, comments: [...x.comments, { by: me.id, text: t, ...(re ? { re } : {}) }] } : x)); remote?.comment(post.id, t, re); }} />
         ))}
         {remote && sorted.length === 0 && <p className="info center">Todavía no hay publicaciones. ¡Estrená el Diario del Claustro!</p>}
         {!remote && <p className="proto-note center">Publicaciones ficticias de demostración. Las fotos son recortes de las referencias visuales.</p>}
