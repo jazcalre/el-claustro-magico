@@ -53,7 +53,7 @@ export async function avisar(sb: SupabaseClient, porProf: Map<string, { titulo: 
     const payload = JSON.stringify({ titulo: n.titulo, cuerpo: n.cuerpo, destino: n.destino, n: cuenta.get(s.prof) || 0 });
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
-        vapidDetails: { subject: v.subject, publicKey: v.pub, privateKey: v.priv }, TTL: 6 * 3600, urgency: 'low', timeout: 8000,
+        vapidDetails: { subject: v.subject, publicKey: v.pub, privateKey: v.priv }, TTL: 6 * 3600, urgency: 'normal', timeout: 8000,   // con 'low' el celular lo retiene hasta estar cargando y con Wi-Fi
       });
       enviados++;
       await sb.from('notif_suscripciones').update({ ultimo_ok_at: new Date().toISOString() }).eq('endpoint', s.endpoint);
