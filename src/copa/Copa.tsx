@@ -14,6 +14,17 @@ const N2 = (n: number) => String(n).padStart(2, '0');
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 export const PELIGRO = ['Inofensiva', 'Levemente traviesa', 'Impredecible', 'Altamente peligrosa', 'Amenaza ministerial'];
 const ESTADO_TXT: Record<string, string> = { abierta: 'Participación abierta', cerrada: 'Entregas cerradas', votacion: 'Votación abierta', finalizada: 'Finalizada', bloqueada: 'Clasificada' };
+/* Pill de estado personal: dice qué tiene que hacer cada profe (entregar, votar) o que ya lo hizo. */
+function estadoMio(m: MisionV, compite: boolean): [string, string] {
+  if (compite && m.estado === 'abierta') return m.mia ? ['hecho', '✓ Entregado'] : ['entregar', 'Entregar'];
+  if (compite && m.estado === 'cerrada' && m.mia) return ['hecho', '✓ Entregado'];
+  if (m.estado === 'votacion' && m.puedoVotar) return m.miVoto ? ['hecho', '✓ Votado'] : ['votar', '✦ Votar'];
+  return [m.estado, ESTADO_TXT[m.estado]];
+}
+function PillMia({ m, compite }: { m: MisionV; compite: boolean }) {
+  const [c, t] = estadoMio(m, compite);
+  return <i className={'cpill ' + c}>{t}</i>;
+}
 
 /* ── Reloj del servidor: las cuentas regresivas no dependen de la hora del celular ── */
 let OFFSET = 0;
@@ -159,7 +170,7 @@ function CopaHome({ v, me, profs, setOpen, onRules }: CopaProps & { v: CopaV; on
               <div>
                 <b>{m.titulo}</b>
                 <p>{m.departamento}</p>
-                <p className="ms-state"><i className={'cpill ' + m.estado}>{ESTADO_TXT[m.estado]}</i>{m.mia && <i className="cpill ok">Entregada</i>}{m.miVoto && <i className="cpill ok">Votaste</i>}</p>
+                <p className="ms-state"><PillMia m={m} compite={!!v.yo?.compite} /></p>
               </div>
               <span className="chev" aria-hidden="true">›</span>
             </button>
@@ -250,7 +261,7 @@ function Mision({ v, m, me, profs, code, setOpen, notice, reload, preview }: Cop
         <p className="mi-dep">{m.departamento}</p>
         <p className="mi-num">Misión {N2(m.num)}</p>
         <h1>{m.titulo}</h1>
-        <i className={'cpill ' + m.estado}>{ESTADO_TXT[m.estado]}</i>
+        <PillMia m={m} compite={compite} />
       </header>
       <Tiempos m={m} reload={reload} />
       {m.contador && m.estado !== 'finalizada' && <Contador c={m.contador} />}

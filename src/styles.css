@@ -602,6 +602,11 @@ p{margin:0}
 .cpill{font:600 11.5px var(--modern);font-style:normal;letter-spacing:.03em;padding:3px 8px;border-radius:20px;background:#e5d2ad;color:#5e3519;border:1px solid rgba(94,53,25,.25);white-space:nowrap}
 .cpill.abierta{background:#2f5b2c;color:#fff;border-color:#2f5b2c}.cpill.votacion{background:#7a1d0e;color:#fff;border-color:#7a1d0e}
 .cpill.cerrada{background:#8a6a3a;color:#fff}.cpill.finalizada{background:#3c2a1a;color:#f3d99a}.cpill.ok{background:#fff7e0;color:#2f5b2c;border-color:#2f5b2c}
+.cpill.entregar{background:linear-gradient(#c62d1f,#9b1c12);color:#fff;border-color:#7a140c;box-shadow:0 0 0 2px rgba(198,45,31,.18);letter-spacing:.06em;text-transform:uppercase;animation:cpill-pulse 2.2s ease-in-out infinite}
+.cpill.votar{background:linear-gradient(#6a35a8,#45207a);color:#fbe7a8;border-color:#d9b25a;box-shadow:0 0 0 2px rgba(217,178,90,.35),0 0 10px rgba(106,53,168,.45);letter-spacing:.06em;text-transform:uppercase;animation:cpill-pulse 2.2s ease-in-out infinite}
+.cpill.hecho{background:#e4e0da;color:#5f5a55;border-color:#b5aea6}
+@keyframes cpill-pulse{50%{box-shadow:0 0 0 4px rgba(198,45,31,0),0 0 14px rgba(217,178,90,.5)}}
+@media (prefers-reduced-motion:reduce){.cpill.entregar,.cpill.votar{animation:none}}
 .cpill.enviada{background:#8a6a3a;color:#fff}.cpill.aprobada{background:#2f5b2c;color:#fff}.cpill.rechazada{background:#9b1c1c;color:#fff}
 .pres-pts{display:flex;gap:10px;font:600 14px var(--modern);margin-top:4px}
 .hist{background:rgba(255,251,242,.6);border-radius:10px;padding:10px 12px;font-size:15px}
