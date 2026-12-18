@@ -102,7 +102,8 @@
 .bh-num{display:block;font-family:var(--title);font-weight:400;font-size:34px;line-height:1;color:var(--wine);margin-bottom:2px;animation:bh-pop .5s cubic-bezier(.3,1.6,.5,1) both}
 @keyframes bh-pop{0%{transform:scale(.6);opacity:.3}100%{transform:none;opacity:1}}
 .bh-ov:focus{outline:none}
-.bh-ov h1,.bh-ov h2{font-family:var(--title);font-weight:400;letter-spacing:normal}
+.bh-ov h1,.bh-ov h2,.admin .bh-ov h1,.admin .bh-ov h2{font-family:var(--title);font-weight:400;letter-spacing:normal}
+.admin .bh-ov h1{font-size:clamp(25px,7.2vw,34px)}.admin .bh-ov h2{font-size:23px}
 .bh-ov p{font-family:inherit}
 .bh-seals{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;list-style:none;margin:4px 0 2px;padding:0}
 .bh-seals li{border-radius:50%;filter:grayscale(1) sepia(.35);opacity:.42;transition:filter .5s,opacity .5s}

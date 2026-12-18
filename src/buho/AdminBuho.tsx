@@ -144,12 +144,12 @@ function Reinicio({ acreditado, bono, act, busy }: { acreditado: boolean; bono: 
 
 /* ───────────── Modo prueba: todo ocurre en este navegador, nunca toca la base ───────────── */
 
-interface Sim { reclamos: string[]; excluidos: string[]; yo: string; completa: boolean; min: boolean; cerrado: boolean }
+interface Sim { reclamos: string[]; excluidos: string[]; yo: string; completa: boolean; min: boolean; cerrados: string[] }
 
 function BuhoPrueba({ profs, a, onExit }: { profs: Prof[]; a?: AdminV; onExit: () => void }) {
   const bono = a?.config.bono ?? 10;
   const honor = (id: string) => !!a?.profesores.find(p => p.id === id)?.honorario;
-  const inicial = (): Sim => ({ reclamos: [], excluidos: [], yo: profs[0]?.id || '', completa: false, min: false, cerrado: false });
+  const inicial = (): Sim => ({ reclamos: [], excluidos: [], yo: profs[0]?.id || '', completa: false, min: false, cerrados: [] });
   const [s, setS] = useState<Sim>(inicial);
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState(false);
@@ -172,12 +172,19 @@ function BuhoPrueba({ profs, a, onExit }: { profs: Prof[]; a?: AdminV; onExit: (
   const estado = (id: string) => s.excluidos.includes(id) ? 'excluido' : s.reclamos.includes(id) ? 'reclamado' : 'pendiente';
 
   const vista = useMemo(() => {
-    if (s.cerrado) return <div className="bh-sim-msg"><p>{yoP?.name} tocó «Reclamar al Ministerio»: el overlay se cierra y no vuelve a aparecer en sus visitas.</p><button className="abtn primary" onClick={() => { setS(x => ({ ...x, cerrado: false })); setEtapaKey(k => k + 1); }}>Volver a verlo</button></div>;
+    if (s.cerrados.includes(s.yo)) {
+      const sig = profs.find(p => !s.cerrados.includes(p.id) && !s.excluidos.includes(p.id));
+      return <div className="bh-sim-msg"><div><p>{yoP?.name} tocó «Reclamar al Ministerio»: el overlay se le cierra y no vuelve a aparecer en sus visitas. Cada profesor lo cierra desde su celular con el mismo botón.</p>
+        <div className="a-btns" style={{ justifyContent: 'center' }}>
+          {sig && <button className="abtn primary" onClick={() => { setS(x => ({ ...x, yo: sig.id, min: false })); setEtapaKey(k => k + 1); }}>Ver como {sig.name}</button>}
+          <button className="abtn" onClick={() => { setS(x => ({ ...x, cerrados: x.cerrados.filter(i => i !== x.yo) })); setEtapaKey(k => k + 1); }}>Volver a verlo</button>
+        </div></div></div>;
+    }
     if (!yoIncluido) return <div className="bh-sim-msg"><p>{yoP?.name} está excluido: no ve la lechuza.</p></div>;
     if (etapa === 'espera' && s.min) return <><div className="bh-sim-msg"><p>{yoP?.name} minimizó la espera y sigue navegando. El indicador queda abajo a la derecha.</p></div><BuhoPill n={reclamaron.length} total={total} onOpen={() => setS(x => ({ ...x, min: false }))} /></>;
     return <BuhoOverlay key={etapaKey + ':' + s.yo} etapa={etapa} total={total} reclamaron={reclamaron} participantes={incluidos.map(p => p.id)} profs={profs}
       ganador={etapa === 'final' ? ganador : undefined} busy={busy} prueba
-      onTap={tap} onMinimize={() => setS(x => ({ ...x, min: true }))} onClose={() => setS(x => ({ ...x, cerrado: true }))} />;
+      onTap={tap} onMinimize={() => setS(x => ({ ...x, min: true }))} onClose={() => setS(x => ({ ...x, cerrados: [...x.cerrados, x.yo] }))} />;
   }, [s, etapa, busy, total, reclamaron.join(), etapaKey, ganador?.id]);
 
   return (
@@ -189,13 +196,13 @@ function BuhoPrueba({ profs, a, onExit }: { profs: Prof[]; a?: AdminV; onExit: (
         </button>
         {panel && <div className="bh-sim-body">
           <p className="a-hint">Simulación local: no guarda nada en la base ni suma puntos reales.</p>
-          <label>Ver como<select value={s.yo} onChange={e => { setS(x => ({ ...x, yo: e.target.value, min: false, cerrado: false })); setEtapaKey(k => k + 1); }}>{profs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label>Ver como<select value={s.yo} onChange={e => { setS(x => ({ ...x, yo: e.target.value, min: false })); setEtapaKey(k => k + 1); }}>{profs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           <ul className="bh-sim-list">
             {profs.map(p => {
               const e = estado(p.id);
               return (
                 <li key={p.id}>
-                  <Avatar p={p} size={28} /><span><b>{p.name}</b><small className={'bh-a-st ' + e}>{EST_T[e]}{ganador?.id === p.id ? ' · primero' : ''}{honor(p.id) ? ' · anfitriona' : ''}</small></span>
+                  <Avatar p={p} size={28} /><span><b>{p.name}</b><small className={'bh-a-st ' + e}>{EST_T[e]}{ganador?.id === p.id ? ' · primero' : ''}{honor(p.id) ? ' · anfitriona' : ''}{s.cerrados.includes(p.id) ? ' · cerró' : ''}</small></span>
                   <button className="abtn small" disabled={e !== 'pendiente' || s.completa} onClick={() => reclamar(p.id)}>Reclamar</button>
                   <button className="abtn small" onClick={() => setS(x => ({ ...x, excluidos: x.excluidos.includes(p.id) ? x.excluidos.filter(i => i !== p.id) : [...x.excluidos, p.id] }))}>{e === 'excluido' ? 'Incluir' : 'Excluir'}</button>
                 </li>
