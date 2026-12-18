@@ -183,3 +183,4 @@
 .bh-sim-list li{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center}
 .bh-sim-list li span{display:flex;flex-direction:column;min-width:0;font-size:14px}
 .bh-sim-list small{font-size:12px}
+.bh-sim .bh-wrap{padding-bottom:calc(var(--sab) + 80px)}

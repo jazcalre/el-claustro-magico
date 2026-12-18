@@ -21,6 +21,7 @@ export interface OverlayProps {
   error?: string;
   reduce?: boolean;
   prueba?: boolean;
+  yoId?: string;                    // quien mira: el ganador reclama sus puntos, el resto vuelve al Claustro
   onTap: () => void;
   onMinimize?: () => void;
   onClose: () => void;
@@ -137,13 +138,15 @@ export function BuhoOverlay(o: OverlayProps) {
                   <span className="bh-plus" aria-hidden="true">+{g.puntos}</span>
                 </div>
                 <p className="bh-wname">{g.name}</p>
-                <p className="bh-lead">Por ser quien primero respondió al llamado del búho, <b>{g.name}</b> ha conseguido <b>{g.puntos} puntos</b> para <b>{HOUSE[g.house].name}</b>.</p>
+                {o.yoId === g.id
+                  ? <p className="bh-lead">Por ser quien primero respondió al llamado del búho, <b>conseguiste {g.puntos} puntos</b> para <b>{HOUSE[g.house].name}</b>. ¡Felicitaciones!</p>
+                  : <p className="bh-lead">Por ser quien primero respondió al llamado del búho, <b>{g.name}</b> ha conseguido <b>{g.puntos} puntos</b> para <b>{HOUSE[g.house].name}</b>.</p>}
               </div>
             ) : <>
               <p className="bh-lead">Todos los profesores han reclamado su correspondencia.</p>
               <p className="bh-soft">El Ministerio de Magia confirma que el profesorado está preparado para recibir sus materiales mágicos.</p>
             </>}
-            <button type="button" className={'bh-cta' + (listo ? ' on' : '')} onClick={o.onClose} disabled={!listo && !o.reduce}>Reclamar al Ministerio</button>
+            <button type="button" className={'bh-cta' + (listo ? ' on' : '')} onClick={o.onClose} disabled={!listo && !o.reduce}>{g && o.yoId === g.id ? 'Reclamar al Ministerio' : 'Volver al Claustro'}</button>
           </>}
         </section>
       </div>
@@ -243,7 +246,7 @@ export function BuhoMinisterial({ code, profs, reduce }: { code: string; profs: 
     buhoPost(code, 'visto').catch(() => { /* queda guardado en este dispositivo; se reintenta en la próxima visita */ });
   };
   return (
-    <BuhoOverlay etapa={etapa} total={total} reclamaron={rec} participantes={v.participantes || []} profs={profs} ganador={v.ganador}
+    <BuhoOverlay etapa={etapa} total={total} reclamaron={rec} participantes={v.participantes || []} profs={profs} ganador={v.ganador} yoId={v.yo.id}
       busy={busy} error={err} reduce={reduce} onTap={reclamar}
       onMinimize={() => { setMin(true); guardarLS(v.ronda, { min: true }); }} onClose={cerrar} />
   );

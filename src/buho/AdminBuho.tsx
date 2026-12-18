@@ -1,5 +1,6 @@
 // Panel de la Dirección: «Llegada del Búho Ministerial» (control real + modo prueba simulado).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { HOUSE, Prof } from '../data';
 import { Avatar } from '../ui/avatar';
 import { fmtCorta, fromLocalInput, toLocalInput } from '../copa/api';
@@ -29,7 +30,8 @@ export function AdminBuho({ profs }: { profs: Prof[] }) {
     finally { setBusy(false); }
   };
 
-  if (prueba) return <BuhoPrueba profs={profs} a={a} onExit={() => setPrueba(false)} />;
+  // En un portal: así el overlay ocupa toda la ventana aunque el panel esté dentro de un contenedor animado.
+  if (prueba) return createPortal(<BuhoPrueba profs={profs} a={a} onExit={() => setPrueba(false)} />, document.body);
   if (!a) return <div className="a-form"><div className="a-card"><h2>Llegada del Búho Ministerial</h2><p className="info">{err || 'Llamando a la lechucería…'}</p>
     <button className="abtn" onClick={() => setPrueba(true)}>Abrir el modo prueba</button></div></div>;
   const c = a.config;
@@ -183,7 +185,7 @@ function BuhoPrueba({ profs, a, onExit }: { profs: Prof[]; a?: AdminV; onExit: (
     if (!yoIncluido) return <div className="bh-sim-msg"><p>{yoP?.name} está excluido: no ve la lechuza.</p></div>;
     if (etapa === 'espera' && s.min) return <><div className="bh-sim-msg"><p>{yoP?.name} minimizó la espera y sigue navegando. El indicador queda abajo a la derecha.</p></div><BuhoPill n={reclamaron.length} total={total} onOpen={() => setS(x => ({ ...x, min: false }))} /></>;
     return <BuhoOverlay key={etapaKey + ':' + s.yo} etapa={etapa} total={total} reclamaron={reclamaron} participantes={incluidos.map(p => p.id)} profs={profs}
-      ganador={etapa === 'final' ? ganador : undefined} busy={busy} prueba
+      ganador={etapa === 'final' ? ganador : undefined} busy={busy} prueba yoId={s.yo}
       onTap={tap} onMinimize={() => setS(x => ({ ...x, min: true }))} onClose={() => setS(x => ({ ...x, cerrados: [...x.cerrados, x.yo] }))} />;
   }, [s, etapa, busy, total, reclamaron.join(), etapaKey, ganador?.id]);
 
