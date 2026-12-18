@@ -35,8 +35,13 @@ export interface Umbral {
   ruleta_at: string | null; decisiones: Record<string, 'acepta' | 'rechaza'>; cumplido: Record<string, boolean>; puntos_at: string | null;
   bono_acepta: number; bono_cumple: number; updated_at: string;
 }
+export interface Buho {
+  activa_at: string; bono: number; cerrada: boolean; ronda: number; excluidos: string[];
+  primero: string | null; primero_at: string | null; completada_at: string | null; updated_at: string;
+}
 export interface Datos_ {
   umbral?: Umbral | null;
+  buho?: Buho | null;
   cfg: Cfg; misiones: Mision[]; entregas: Entrega[]; votos: Voto[]; likes: { objetivo: string; prof: string }[];
   comentarios: { id: string; objetivo: string; autor: string; texto: string; created_at: string; responde_a?: string | null }[];
   secretas: Secreta[]; presenciales: Presencial[]; ajustes: Ajuste[]; profs: ProfRow[];
@@ -60,6 +65,8 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
   ]);
   // El Umbral es opcional: si todavía no se corrió 06-umbral.sql, la Copa sigue funcionando igual.
   const um = await sb.from('umbral').select('*').eq('id', 1).maybeSingle();
+  // El Búho Ministerial también es opcional (08-buho.sql).
+  const bu = await sb.from('buho').select('*').eq('id', 1).maybeSingle();
   const err = q.find(r => r.error)?.error;
   if (err) throw err;
   if (!q[0].data) throw new Error('copa_sin_configurar');
@@ -69,6 +76,7 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
     secretas: (q[6].data || []) as Secreta[], presenciales: (q[7].data || []) as Presencial[],
     ajustes: (q[8].data || []) as Ajuste[], profs: (q[9].data || []) as ProfRow[],
     umbral: um.error ? null : (um.data as Umbral | null),
+    buho: bu.error ? null : (bu.data as Buho | null),
   };
 }
 
@@ -87,7 +95,7 @@ export const secretasAbiertas = (cfg: Cfg, now: number) => now >= T(cfg.secretas
 export const compiten = (d: Datos_) => d.profs.filter(p => !p.honorario && p.house);
 
 /* ── Puntos ── */
-export interface Mov { clave: string; t: string; tipo: 'entrega' | 'voto' | 'recibido' | 'gana' | 'secreta' | 'presencial' | 'ajuste' | 'umbral'; prof: string | null; casa: Casa; puntos: number; mision?: string; detalle: string }
+export interface Mov { clave: string; t: string; tipo: 'entrega' | 'voto' | 'recibido' | 'gana' | 'secreta' | 'presencial' | 'ajuste' | 'umbral' | 'buho'; prof: string | null; casa: Casa; puntos: number; mision?: string; detalle: string }
 
 /** Votos válidos por entrega de una misión (excluye propios, misma casa, honorarios e inválidas). */
 export function conteo(d: Datos_, m: Mision) {
@@ -149,6 +157,7 @@ export function movimientos(d: Datos_, now: number): Mov[] {
     if (casa) out.push({ clave: `ajuste:${a.id}`, t: a.created_at, tipo: 'ajuste', prof: a.prof, casa, puntos: a.puntos, detalle: `Ajuste: ${a.motivo}` });
   }
   out.push(...bonosUmbral(d, now));
+  out.push(...bonoBuho(d, now));
   return out.sort((a, b) => T(a.t) - T(b.t));
 }
 
@@ -166,6 +175,16 @@ export function bonosUmbral(d: Datos_, now: number, forzar = false): Mov[] {
     if (u.cumplido?.[pid] && u.bono_cumple) out.push({ clave: `umbral:${u.ronda}:${pid}:cumple`, t, tipo: 'umbral', prof: pid, casa, puntos: u.bono_cumple, detalle: 'Umbral: cumplió el desafío' });
   });
   return out;
+}
+
+/** Bonificación secreta del Búho Ministerial: una sola, para la casa del primero, y solo desde que el Claustro quedó completo. */
+export function bonoBuho(d: Datos_, now: number, forzar = false): Mov[] {
+  const b = d.buho;
+  if (!b || !b.primero || !b.bono) return [];
+  if (!forzar && (!b.completada_at || T(b.completada_at) > now)) return [];
+  const p = d.profs.find(x => x.id === b.primero);
+  if (!p || p.honorario || !p.house) return [];
+  return [{ clave: `buho:${b.ronda}`, t: b.completada_at || new Date(now).toISOString(), tipo: 'buho', prof: p.id, casa: p.house, puntos: b.bono, detalle: 'Búho Ministerial: primero en reclamar su correspondencia' }];
 }
 
 export function totales(movs: Mov[]) {

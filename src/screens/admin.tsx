@@ -5,8 +5,9 @@ import { shrinkImage, State } from '../store';
 import { Avatar, ProfFrame } from '../ui/avatar';
 import { saveBlob, tvCopy, tvSource } from '../tv';
 import { AdminCopa } from '../copa/AdminCopa';
+import { AdminBuho } from '../buho/AdminBuho';
 
-type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar' | 'copa';
+type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar' | 'copa' | 'buho';
 const ST: Record<Status, string> = { pendiente: 'Pendiente', confirmado: 'Confirmado', rechazado: 'No asistirá' };
 const HOUSE_BY_NAME: Record<string, HouseId> = { gryffindor: 'gryffindor', slytherin: 'slytherin', ravenclaw: 'ravenclaw', hufflepuff: 'hufflepuff' };
 const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
@@ -128,7 +129,7 @@ export function Admin({ s, set, onExit, initialTab }: { s: State; set: (f: (s: S
         <div><b>{s.profs.filter(p => p.photo).length}/{s.profs.filter(p => p.portrait).length}</b><span>selfies / cromos</span></div>
       </div>
       <nav className="a-tabs">
-        {([['perfiles', 'Profesores'], ['copa', 'Copa de las Casas'], ['fotos', 'Selfies y cromos'], ['carga', 'Carga rápida'], ['diario', 'Diario'], ['exportar', 'Exportar']] as [T, string][]).map(([t, l]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{l}</button>)}
+        {([['perfiles', 'Profesores'], ['copa', 'Copa de las Casas'], ['buho', 'Llegada del Búho Ministerial'], ['fotos', 'Selfies y cromos'], ['carga', 'Carga rápida'], ['diario', 'Diario'], ['exportar', 'Exportar']] as [T, string][]).map(([t, l]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{l}</button>)}
       </nav>
       {dupLabels.length > 0 && <p className="error left" role="alert">Hay etiquetas repetidas: {dupLabels.join(', ')}. Cada profesor debería tener una cátedra distinta.</p>}
 
@@ -221,6 +222,7 @@ export function Admin({ s, set, onExit, initialTab }: { s: State; set: (f: (s: S
         </section>
       )}
 
+      {tab === 'buho' && (REMOTE ? <AdminBuho profs={s.profs} /> : <p className="info">La Llegada del Búho necesita la base real.</p>)}
       {tab === 'carga' && <BulkLoad s={s} upd={upd} />}
       {tab === 'copa' && (REMOTE ? <AdminCopa profs={s.profs} initial={initialTab} /> : <p className="info">La Copa de las Casas necesita la base real.</p>)}
 

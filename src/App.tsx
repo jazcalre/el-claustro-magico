@@ -12,6 +12,7 @@ import { SvgDefs } from './ui/art';
 import { Copa } from './copa/Copa';
 import { GranComedor } from './copa/Ceremonia';
 import { Umbral } from './umbral/Umbral';
+import { BuhoMinisterial } from './buho/Buho';
 import { Campana, Correspondencia } from './correo/Correspondencia';
 import { Carta, Correo, enfocar, fetchCorreo, leer, leerTodas, ponerBadge, renovarAvisos } from './correo/api';
 
@@ -246,6 +247,7 @@ function App() {
     <>
       <SvgDefs />
       <div key={admin ? 'admin' : s.stage} className="stage-fade">{view}</div>
+      {REMOTE && !admin && mine && code.current && <BuhoMinisterial code={code.current} profs={s.profs} reduce={reduce} />}
       {!admin && __APP_ENV__ !== 'production' && <ProtoPanel s={s} set={set} onAdmin={openAdmin} />}
       {notice && !admin && <div className="toast" role="status">{notice}</div>}
       {__APP_ENV__ === 'preview' && <div className="env-badge" aria-hidden="true">Versión de prueba</div>}
