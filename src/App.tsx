@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Accepted, Confirm, Declined, Gallery, Welcome } from './screens/onboarding';
 import { Done, PortraitStep, Sorting } from './screens/ceremony';
 import { BigMap, Diary, Home, Nav, Profile } from './screens/main';
@@ -15,9 +15,17 @@ import { Umbral } from './umbral/Umbral';
 import { BuhoMinisterial } from './buho/Buho';
 import { Campana, Correspondencia } from './correo/Correspondencia';
 import { Carta, Correo, enfocar, fetchCorreo, leer, leerTodas, ponerBadge, renovarAvisos } from './correo/api';
+import { DefensaAviso } from './defensa/Aviso';
+// Defensa contra las Artes Oscuras: se descarga aparte solo al entrar (Three.js no pesa en el resto del Claustro).
+const Defensa = lazy(() => import('./defensa/Defensa'));
+const DefensaTV = lazy(() => import('./defensa/TV'));
+const Cargando = () => <p style={{ font: '18px Georgia,serif', color: '#d9c79f', textAlign: 'center', marginTop: '40vh' }}>Preparando la defensa…</p>;
 
 const PATH = location.pathname.replace(/\/+$/, '');
-export default function Root() { return PATH === '/gran-comedor' ? <GranComedor /> : PATH === '/umbral' ? <Umbral /> : <App />; }
+export default function Root() {
+  if (PATH === '/defensa' || PATH === '/defensa/tv') return <Suspense fallback={<Cargando />}>{PATH === '/defensa' ? <Defensa /> : <DefensaTV />}</Suspense>;
+  return PATH === '/gran-comedor' ? <GranComedor /> : PATH === '/umbral' ? <Umbral /> : <App />;
+}
 
 // En qué pantalla debería estar un invitado según lo que dice la base.
 function stageFor(p: Prof, cur: Stage): Stage {
@@ -248,6 +256,7 @@ function App() {
       <SvgDefs />
       <div key={admin ? 'admin' : s.stage} className="stage-fade">{view}</div>
       {REMOTE && !admin && mine && code.current && <BuhoMinisterial code={code.current} profs={s.profs} reduce={reduce} />}
+      {REMOTE && !admin && mine && code.current && s.stage === 'app' && <DefensaAviso code={code.current} />}
       {!admin && __APP_ENV__ !== 'production' && <ProtoPanel s={s} set={set} onAdmin={openAdmin} />}
       {notice && !admin && <div className="toast" role="status">{notice}</div>}
       {__APP_ENV__ === 'preview' && <div className="env-badge" aria-hidden="true">Versión de prueba</div>}

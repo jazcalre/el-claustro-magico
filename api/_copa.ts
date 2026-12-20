@@ -3,6 +3,7 @@
 // los datos (entregas, votos, secretas aprobadas, pruebas presenciales y ajustes), nunca se suman a mano:
 // así no hay duplicados por recargas, reintentos o ediciones.
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { ganadorFinal, PartidaMin } from './_defensa.js';
 
 export const CASAS = ['gryffindor', 'hufflepuff', 'slytherin', 'ravenclaw'] as const;
 export type Casa = typeof CASAS[number];
@@ -42,6 +43,7 @@ export interface Buho {
 export interface Datos_ {
   umbral?: Umbral | null;
   buho?: Buho | null;
+  defensa?: { oficial_id: string | null; partidas: PartidaMin[] } | null;
   cfg: Cfg; misiones: Mision[]; entregas: Entrega[]; votos: Voto[]; likes: { objetivo: string; prof: string }[];
   comentarios: { id: string; objetivo: string; autor: string; texto: string; created_at: string; responde_a?: string | null }[];
   secretas: Secreta[]; presenciales: Presencial[]; ajustes: Ajuste[]; profs: ProfRow[];
@@ -67,6 +69,10 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
   const um = await sb.from('umbral').select('*').eq('id', 1).maybeSingle();
   // El Búho Ministerial también es opcional (08-buho.sql).
   const bu = await sb.from('buho').select('*').eq('id', 1).maybeSingle();
+  // Defensa contra las Artes Oscuras también (10-defensa.sql): solo la partida oficial y sus desempates.
+  const dc = await sb.from('defensa_config').select('oficial_id').eq('id', 1).maybeSingle();
+  const dp = dc.error || !(dc.data as any)?.oficial_id ? null
+    : await sb.from('defensa_partidas').select('id,tipo,estado,resultado,fin_at,desempate_de').in('tipo', ['oficial', 'desempate']).eq('estado', 'finalizada');
   const err = q.find(r => r.error)?.error;
   if (err) throw err;
   if (!q[0].data) throw new Error('copa_sin_configurar');
@@ -77,6 +83,7 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
     ajustes: (q[8].data || []) as Ajuste[], profs: (q[9].data || []) as ProfRow[],
     umbral: um.error ? null : (um.data as Umbral | null),
     buho: bu.error ? null : (bu.data as Buho | null),
+    defensa: dc.error || !dc.data ? null : { oficial_id: (dc.data as any).oficial_id, partidas: dp && !dp.error ? (dp.data || []) as PartidaMin[] : [] },
   };
 }
 
@@ -95,7 +102,7 @@ export const secretasAbiertas = (cfg: Cfg, now: number) => now >= T(cfg.secretas
 export const compiten = (d: Datos_) => d.profs.filter(p => !p.honorario && p.house);
 
 /* ── Puntos ── */
-export interface Mov { clave: string; t: string; tipo: 'entrega' | 'voto' | 'recibido' | 'gana' | 'secreta' | 'presencial' | 'ajuste' | 'umbral' | 'buho'; prof: string | null; casa: Casa; puntos: number; mision?: string; detalle: string }
+export interface Mov { clave: string; t: string; tipo: 'entrega' | 'voto' | 'recibido' | 'gana' | 'secreta' | 'presencial' | 'ajuste' | 'umbral' | 'buho' | 'defensa'; prof: string | null; casa: Casa; puntos: number; mision?: string; detalle: string }
 
 /** Votos válidos por entrega de una misión (excluye propios, misma casa, honorarios e inválidas). */
 export function conteo(d: Datos_, m: Mision) {
@@ -158,6 +165,7 @@ export function movimientos(d: Datos_, now: number): Mov[] {
   }
   out.push(...bonosUmbral(d, now));
   out.push(...bonoBuho(d, now));
+  out.push(...bonoDefensa(d, now));
   return out.sort((a, b) => T(a.t) - T(b.t));
 }
 
@@ -185,6 +193,16 @@ export function bonoBuho(d: Datos_, now: number, forzar = false): Mov[] {
   const p = d.profs.find(x => x.id === b.primero);
   if (!p || p.honorario || !p.house) return [];
   return [{ clave: `buho:${b.ronda}`, t: b.completada_at || new Date(now).toISOString(), tipo: 'buho', prof: p.id, casa: p.house, puntos: b.bono, detalle: 'Búho Ministerial: primero en reclamar su correspondencia' }];
+}
+
+/** Defensa contra las Artes Oscuras: 10 puntos a la casa del profesor ganador, una sola vez, desde el final de la partida que lo definió. */
+export const PUNTOS_DEFENSA = 10;
+export function bonoDefensa(d: Datos_, now: number): Mov[] {
+  const g = d.defensa ? ganadorFinal(d.defensa.oficial_id, d.defensa.partidas) : null;
+  if (!g || !g.id.startsWith('p:') || T(g.at) > now) return [];
+  const p = d.profs.find(x => x.id === g.id.slice(2));
+  if (!p || p.honorario || !p.house) return [];   // magos visitantes y la anfitriona honoraria no suman para ninguna casa
+  return [{ clave: `defensa:${g.partida}`, t: g.at, tipo: 'defensa', prof: p.id, casa: p.house, puntos: PUNTOS_DEFENSA, detalle: 'Defensa contra las Artes Oscuras: Maestro de Defensa contra las Artes Oscuras' }];
 }
 
 export function totales(movs: Mov[]) {
