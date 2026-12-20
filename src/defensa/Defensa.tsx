@@ -99,7 +99,7 @@ export default function Defensa() {
   if (!v) return <Marco><p className="dd-cargando">{err || 'Consultando al Ministerio de Magia…'}</p></Marco>;
   if (!v.visible) return <Marco><div className="dd-card"><span className="dd-kicker">Ministerio de Magia</span><h1>Sin misiones extraordinarias</h1><p>Por ahora no hay ninguna convocatoria abierta. Cuando el Ministerio la anuncie, vas a verla en el Claustro.</p>{cred.invitado && <p className="dd-soft">Tu acceso de mago visitante ya está guardado en este celular.</p>}</div></Marco>;
   if (v.yo?.sin_nombre) return <Nombre onOk={async n => { const r = await decirNombre(cred, n); setV(r); }} />;
-  if (!p || p.ajena) return <Marco><Intro /><div className="dd-card"><p>{p?.ajena ? 'La partida oficial está abierta: la Dirección no juega en ella. Seguila desde el panel.' : 'La Dirección todavía no abrió la sala. Dejá esta pantalla abierta.'}</p></div></Marco>;
+  if (!p || p.ajena) return <Marco><Intro /><div className="dd-card"><p>{p?.ajena ? 'La partida oficial está abierta: la Dirección no juega en ella. Seguila desde el panel.' : (v.yo?.tipo === 'admin' ? 'No hay ninguna sala abierta. Abrí una partida de prueba desde Admin → Defensa contra las Artes Oscuras y esta pantalla se actualiza sola.' : 'La Dirección todavía no abrió la sala. Dejá esta pantalla abierta.')}</p></div></Marco>;
   if (!v.participo && p.estado !== 'finalizada') {
     const t = v.motivo === 'excluido' ? 'Esta vez no participás de esta misión. Tus puntos y tu perfil no cambian.' : v.motivo === 'ya_empezo' ? 'El combate ya comenzó sin vos. Podrás ver los resultados al terminar.' : 'Esta sala no está abierta para tu acceso.';
     return <Marco><Intro /><div className="dd-card"><p>{t}</p></div></Marco>;

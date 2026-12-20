@@ -135,7 +135,9 @@ async function identidad(sb: SupabaseClient, headers: Record<string, any>, query
   let yo: Jug | null = null;
   if (query.como === 'admin' && who.admin) yo = ADMIN;
   else if (inv && !inv.revocado) yo = jugInv(inv);
-  else if (who.profId) { const p = b.profs.find(x => x.id === who.profId); if (p) yo = jugProf(p); }
+  else if (who.profId && (visible(b.cfg, Date.now()) || !who.admin)) { const p = b.profs.find(x => x.id === who.profId); if (p) yo = jugProf(p); }
+  // La Dirección con sesión iniciada juega las pruebas aunque abra /defensa sin ?como=admin.
+  else if (who.admin) yo = ADMIN;
   return { who, inv, yo };
 }
 
@@ -147,6 +149,7 @@ async function vistaJugador(sb: SupabaseClient, b: Base, yo: Jug, inv: Inv | nul
   const p = await partida(sb, b.cfg.partida_actual);
   const puedeVer = yo.tipo === 'admin' || vis || (inv?.prueba && p?.tipo === 'prueba');
   if (!puedeVer) return { server_now: now, visible: false };
+  base.visible = true;
   if (base.yo.sin_nombre) return { ...base, partida: null };
   if (!p) return { ...base, partida: null, sala: [] };
   if (p.tipo === 'oficial' && yo.tipo === 'admin') return { ...base, partida: { ...partidaPublica(p), ajena: true } };
