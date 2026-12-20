@@ -57,6 +57,10 @@ function magico(m: THREE.Material, u: U) {
 }
 
 /* ── Partículas (luz aditiva y humo) ── */
+// Luz que se suma sobre el video de la cámara: el lienzo es transparente, así que el alfa también tiene que
+// sumarse en proporción al brillo. Si el alfa fuera 1, cada punto taparía la cámara con un cuadrado negro.
+const sumaLuz = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor } as const;
+const ALFA_LUZ = 'gl_FragColor.a=clamp(max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b)),0.0,1.0);';
 class Particulas {
   n: number; pos: Float32Array; vel: Float32Array; col: Float32Array; alfa: Float32Array; size: Float32Array; vida: Float32Array; max: Float32Array; drag: Float32Array; grav: Float32Array; i = 0;
   geo = new THREE.BufferGeometry(); obj: THREE.Points;
@@ -69,11 +73,13 @@ class Particulas {
     this.geo.setAttribute('size', new THREE.BufferAttribute(this.size, 1));
     const mat = new THREE.ShaderMaterial({
       uniforms: { uScale: { value: 400 } }, transparent: true, depthWrite: false,
-      blending: aditivo ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: `attribute float size; attribute vec4 color; varying vec4 vC; uniform float uScale;
-        void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*uScale/max(0.1,-mv.z); gl_Position=projectionMatrix*mv; }`,
+      ...(aditivo ? sumaLuz : { blending: THREE.NormalBlending }),
+      vertexShader: `attribute float size; attribute vec4 color; varying vec4 vC; varying float vS; uniform float uScale;
+        void main(){ vC=color; vS=size; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*uScale/max(0.1,-mv.z); gl_Position=projectionMatrix*mv; }`,
       fragmentShader: aditivo
-        ? `varying vec4 vC; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); float a=smoothstep(0.5,0.0,r); a=a*a; gl_FragColor=vec4(vC.rgb*a*vC.a*1.6, 1.0); }`
+        ? `varying vec4 vC; varying float vS; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); float a=smoothstep(0.5,0.0,r); a=a*a;
+            float est=step(vS,0.09)*(exp(-abs(d.x)*38.0)*exp(-abs(d.y)*7.0)+exp(-abs(d.y)*38.0)*exp(-abs(d.x)*7.0))*0.9;
+            vec3 c=vC.rgb*(a+est)+vec3(1.0)*pow(a,6.0)*0.35; gl_FragColor=vec4(c*vC.a*1.6, 1.0); ${ALFA_LUZ} }`
         : `varying vec4 vC; void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); float a=smoothstep(0.5,0.05,r); gl_FragColor=vec4(vC.rgb, a*vC.a); }`,
     });
     this.obj = new THREE.Points(this.geo, mat); this.obj.frustumCulled = false; this.obj.renderOrder = aditivo ? 10 : 9;
@@ -110,7 +116,7 @@ const ease = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
 export class Motor {
   o: Opciones;
   renderer: THREE.WebGLRenderer; escena = new THREE.Scene(); cam: THREE.PerspectiveCamera;
-  luz = new Particulas(900, true); humo = new Particulas(420, false);
+  luz = new Particulas(1400, true); humo = new Particulas(420, false);
   criaturas: Criatura[]; vivas = new Map<number, Viva>(); derrotadas = new Set<number>();
   gltf: Record<TipoCriatura, GLTF> | null = null;
   // orientación
@@ -141,12 +147,12 @@ export class Motor {
     this.spriteTex = this.texturaBrillo();
     // Escudo Protego (esfera que rodea al jugador)
     this.escudo = new THREE.Mesh(new THREE.SphereGeometry(1.1, 48, 32), new THREE.ShaderMaterial({
-      uniforms: { uT: { value: 0 }, uA: { value: 0 }, uHit: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+      uniforms: { uT: { value: 0 }, uA: { value: 0 }, uHit: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.BackSide, ...sumaLuz,
       vertexShader: `varying vec3 vN; varying vec3 vP; void main(){ vN=normalize(normalMatrix*normal); vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
       fragmentShader: `varying vec3 vN; varying vec3 vP; uniform float uT; uniform float uA; uniform float uHit;
         void main(){ float f=pow(1.0-abs(vN.z),2.2); vec2 q=vec2(atan(vP.x,vP.z)*6.0, vP.y*9.0); vec2 g=abs(fract(q+vec2(0.0,uT*0.4))-0.5);
           float hex=smoothstep(0.46,0.5,max(g.x,g.y)); float wave=0.5+0.5*sin(vP.y*14.0-uT*6.0);
-          vec3 c=mix(vec3(0.55,0.8,1.0),vec3(1.0,0.92,0.6),uHit); gl_FragColor=vec4(c*(f*0.9+hex*0.35+wave*0.08+uHit*0.6)*uA,1.0);} `,
+          vec3 c=mix(vec3(0.55,0.8,1.0),vec3(1.0,0.92,0.6),uHit); gl_FragColor=vec4(c*(f*0.9+hex*0.35+wave*0.08+uHit*0.6)*uA,1.0); ${ALFA_LUZ} } `,
     }));
     this.escudo.visible = false; this.cam.add(this.escudo);
     // Niebla de los dementores
@@ -320,7 +326,7 @@ export class Motor {
       const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize();
       this.luz.emitir(p.clone().addScaledVector(dir, Math.random() * 0.3), dir.multiplyScalar(0.6 + Math.random() * 2.2), new THREE.Color(col[i % 2]), 0.03 + Math.random() * 0.05, 0.6 + Math.random() * 1.0, { drag: 1.8, grav: -0.4 });
     }
-    if (v.c.tipo === 'dementor') for (let i = 0; i < 40; i++) this.humo.emitir(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.6)), new THREE.Vector3((Math.random() - 0.5), Math.random() * 0.8, (Math.random() - 0.5)), new THREE.Color(0x0a0c12), 0.35 + Math.random() * 0.4, 1.4, { alfa: 0.6 });
+    if (v.c.tipo === 'dementor') for (let i = 0; i < 30; i++) this.luz.emitir(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.6)), new THREE.Vector3((Math.random() - 0.5), Math.random() * 0.8, (Math.random() - 0.5)), new THREE.Color(i % 2 ? 0x6a8ad8 : 0xb8d4ff), 0.35 + Math.random() * 0.4, 1.4, { alfa: 0.12 });
   }
 
   pan(v: Viva) { const p = v.obj.position.clone().applyMatrix4(this.cam.matrixWorldInverse); return Math.max(-1, Math.min(1, p.x / Math.max(1, Math.abs(p.z)))); }
@@ -343,9 +349,11 @@ export class Motor {
     this.escena.add(cont);
     const v: Viva = { c, obj: cont, mixer, acciones, base, u, mats, golpes: 0, muerta: null, huye: null, aviso: -1, ultimoAtaque: -1, aparecio: performance.now() };
     this.vivas.set(c.id, v);
-    // Aparición: bocanada de humo y chispas
+    // Aparición: bruma mágica de color y chispas doradas
     const p = this.posicion(c, c.t + 1, -1);
-    for (let i = 0; i < 24; i++) this.humo.emitir(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5)), new THREE.Vector3((Math.random() - 0.5) * 0.5, Math.random() * 0.4, (Math.random() - 0.5) * 0.5), new THREE.Color(0x1a1622), 0.3 + Math.random() * 0.3, 1.2, { alfa: 0.55 });
+    const bruma = c.tipo === 'duende' ? [0x4a5cff, 0x8a7cff] : c.tipo === 'arana' ? [0x7a2cff, 0xc03a6a] : [0x5a7cc8, 0x9ab8ff];
+    for (let i = 0; i < 16; i++) this.luz.emitir(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5)), new THREE.Vector3((Math.random() - 0.5) * 0.5, Math.random() * 0.4, (Math.random() - 0.5) * 0.5), new THREE.Color(bruma[i % 2]), 0.3 + Math.random() * 0.3, 1.1, { alfa: 0.12 });
+    for (let i = 0; i < 36; i++) { const d = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); this.luz.emitir(p.clone().addScaledVector(d, 0.15), d.multiplyScalar(0.5 + Math.random() * 1.4), new THREE.Color(i % 3 ? 0xffd98a : bruma[1]), 0.03 + Math.random() * 0.04, 0.6 + Math.random() * 0.7, { drag: 2, grav: -0.3 }); }
     return v;
   }
   /** Posición de la criatura en el momento ms. k = ataque en curso (o -1). */
@@ -447,10 +455,11 @@ export class Motor {
         }
         if (ms >= T && v.ultimoAtaque < k && ms < T + 900) { v.ultimoAtaque = k; this.ataque(v, k, T, ms, caido); }
       } else v.u.uGlow.value.setRGB(0, 0, 0);
-      // Humo oscuro de los dementores y destellos de las alas
-      if (c.tipo === 'dementor' && Math.random() < dt * 22) {
+      // Estela espectral de los dementores (bruma fría que brilla, nunca puntos negros) y destellos de las alas
+      if (c.tipo === 'dementor' && Math.random() < dt * 14) {
         const b = v.obj.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, -0.6 - Math.random() * 0.9, (Math.random() - 0.5) * 0.7));
-        this.humo.emitir(b, new THREE.Vector3((Math.random() - 0.5) * 0.3, -0.15 + Math.random() * 0.2, (Math.random() - 0.5) * 0.3), new THREE.Color(0x07080c), 0.35 + Math.random() * 0.35, 1.8, { alfa: 0.5, drag: 0.6 });
+        const chispa = Math.random() < 0.35;
+        this.luz.emitir(b, new THREE.Vector3((Math.random() - 0.5) * 0.3, -0.15 + Math.random() * 0.2, (Math.random() - 0.5) * 0.3), new THREE.Color(chispa ? 0xcfe2ff : 0x3a5a9a), chispa ? 0.025 : 0.3 + Math.random() * 0.3, chispa ? 1.2 : 1.8, { alfa: chispa ? 0.8 : 0.1, drag: 0.6 });
       }
       if (c.tipo === 'duende' && Math.random() < dt * 6) this.luz.emitir(v.obj.position.clone().add(new THREE.Vector3(0, 0.15, 0)), new THREE.Vector3((Math.random() - 0.5) * 0.3, -0.2, (Math.random() - 0.5) * 0.3), new THREE.Color(0x8890ff), 0.025, 0.7);
     }
