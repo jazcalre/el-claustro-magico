@@ -207,7 +207,8 @@ export class Motor {
   private q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); private zee = new THREE.Vector3(0, 0, 1); private eu = new THREE.Euler();
   orientacion = (e: DeviceOrientationEvent) => {
     if (e.alpha == null || e.beta == null || e.gamma == null) return;
-    this.sensor = true;
+    // Si el giroscopio empieza a responder (aunque al principio no lo hiciera), mover el celular manda sobre el dedo.
+    if (!this.sensor) { this.sensor = true; this.usarTactil = false; this.yaw0 = null; }
     const D = THREE.MathUtils.DEG2RAD;
     const orient = ((screen.orientation?.angle ?? (window as any).orientation ?? 0) as number) * D;
     this.eu.set(e.beta * D, e.alpha * D, -e.gamma * D, 'YXZ');

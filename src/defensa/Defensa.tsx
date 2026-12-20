@@ -10,6 +10,16 @@ import './defensa.css';
 type Permisos = { camara: boolean; orientacion: boolean; tactil: boolean };
 const esIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+/** Espera una lectura real del giroscopio (algunos Android tardan en mandar la primera). */
+function hayMovimiento(ms = 3000): Promise<boolean> {
+  return new Promise(ok => {
+    const f = (e: DeviceOrientationEvent) => { if (e.alpha != null || e.beta != null) { fin(); ok(true); } };
+    const fin = () => { removeEventListener('deviceorientation', f); clearTimeout(t); };
+    const t = setTimeout(() => { fin(); ok(false); }, ms);
+    addEventListener('deviceorientation', f);
+  });
+}
+
 export default function Defensa() {
   const [cred] = useState<Cred>(() => {
     const admin = new URL(location.href).searchParams.get('como') === 'admin';
@@ -75,17 +85,23 @@ export default function Defensa() {
   const pedirPermisos = async () => {
     iniciarAudio(); S.boton();
     const nuevo: Permisos = { camara: false, orientacion: false, tactil: false };
+    // En iPhone el permiso de movimiento hay que pedirlo enseguida del toque, antes de esperar a la cámara:
+    // si se pide después, Safari ya no lo considera un gesto del usuario y lo rechaza sin preguntar.
+    const DOE: any = (window as any).DeviceOrientationEvent;
+    const pideMov: Promise<boolean> = (async () => {
+      try {
+        if (DOE && typeof DOE.requestPermission === 'function') { if ((await DOE.requestPermission()) !== 'granted') return false; }
+        else if (!DOE) return false;
+        return await hayMovimiento();
+      } catch { return false; }
+    })();
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('sin');
       const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       stream.current?.getTracks().forEach(t => t.stop());
       stream.current = st; nuevo.camara = true;
     } catch { nuevo.camara = false; }
-    try {
-      const DOE: any = (window as any).DeviceOrientationEvent;
-      if (DOE && typeof DOE.requestPermission === 'function') nuevo.orientacion = (await DOE.requestPermission()) === 'granted';
-      else if (DOE) nuevo.orientacion = await new Promise<boolean>(ok => { const f = (e: DeviceOrientationEvent) => { if (e.alpha != null || e.beta != null) { removeEventListener('deviceorientation', f); ok(true); } }; addEventListener('deviceorientation', f); setTimeout(() => { removeEventListener('deviceorientation', f); ok(false); }, 1500); });
-    } catch { nuevo.orientacion = false; }
+    nuevo.orientacion = await pideMov;
     nuevo.tactil = !nuevo.orientacion;
     setPerm(nuevo);
     return nuevo;
