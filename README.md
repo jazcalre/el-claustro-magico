@@ -61,3 +61,11 @@ npm run build:artifact  # un solo HTML para la vista previa en Claude → dist-a
 - `api/notificaciones.ts`: bandeja, leer / leer todas, suscribir el celular (Web Push).
 - Front: `src/correo/` (campana con contador, centro «Correspondencia mágica», «Responder» comentarios, badge del ícono). `public/sw.js` recibe los push: actualiza el número del ícono y muestra un único aviso silencioso que se reemplaza.
 - Variables en Vercel: `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` (Secret). Sin ellas todo funciona menos los avisos al celular.
+
+## El Legado Mágico (Gero y Emma)
+
+- Experiencia aparte en `/legado/gero` y `/legado/emma`, con su propia página (`legado.html`, entrada `src/legado/main.tsx`), manifiesto, íconos y service worker en `public/legado/` (alcance `/legado/`). No toca el manifiesto ni el `sw.js` del Claustro.
+- `supabase/09-legado.sql` (solo agrega): `legado_config`, `legado_alumnos` (con la llave secreta de cada enlace), `legado_misiones`, `legado_progreso` (una fila por misión aprobada: no hay acreditaciones dobles y los puntos se recalculan) y `legado_log`.
+- `api/legado.ts`: vista del alumno (las misiones bloqueadas viajan solo con número y fecha), bienvenida + Sombrero (acredita la misión 1 una vez), reclamo de la capa; y para la directora: aprobar/quitar, editar, desbloquear, ceremonia y reiniciar (pruebas).
+- Enlace personal: `/legado/<alumno>?k=<llave>`. La llave queda guardada en el celular y en la dirección (así la app instalada entra sola).
+- Admin: pestaña «El Legado Mágico» del panel (mismo login de administradora).

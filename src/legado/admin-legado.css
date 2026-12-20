@@ -1,0 +1,26 @@
+/* Pestaña «El Legado Mágico» del admin (pensada para el celular). */
+.lgA{display:flex;flex-direction:column;gap:12px}
+.lgA textarea{min-height:44px;padding:8px 10px;border:1px solid #b9a688;border-radius:6px;background:#fff;font:16px/1.4 var(--modern);color:#2a1a10;resize:vertical}
+.lgA-alumnos{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.lgA-alHead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.lgA-alHead span{font-size:14px;color:#6b5847}
+.lgA-bar{height:12px;border-radius:8px;background:#efe6d6;overflow:hidden;margin-top:6px}
+.lgA-bar i{display:block;height:100%;background:linear-gradient(90deg,#1f5c3f,#c9a24e)}
+.lgA-reset{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.lgA-tabla{width:100%;border-collapse:collapse;margin-top:6px}
+.lgA-tabla th{font-size:14px;text-align:center;padding:6px 4px;border-bottom:1px solid #e2d5bf}
+.lgA-tabla th:first-child{text-align:left}
+.lgA-tabla td{border-bottom:1px solid #f0e6d4;padding:6px 4px;vertical-align:middle}
+.lgA-mt{background:none;border:0;padding:4px 0;text-align:left;display:flex;flex-direction:column;gap:2px;font:inherit;color:inherit;width:100%;min-height:44px}
+.lgA-mt b{font-size:15px;color:#0f3a27;text-decoration:underline;text-decoration-color:#c9b48a;text-underline-offset:3px}
+.lgA-mt small{font-size:12.5px;color:#6b5847}
+.lgA-pill{align-self:flex-start;font-size:12px;padding:1px 8px;border-radius:10px;background:#efe6d6;color:#6b5847}
+.lgA-pill.ok{background:#dcefe4;color:#1f5c3f}
+.lgA-chk{text-align:center;width:76px}
+.lgA-chk label{display:inline-flex;flex-direction:column;align-items:center;margin:0;min-width:44px;min-height:44px;justify-content:center;color:#6b5847}
+.lgA-chk input{width:26px;height:26px;min-height:0;accent-color:#1f5c3f}
+.lgA-tot td{font-size:15px;text-align:center}
+.lgA-tot td:first-child{text-align:left;font-weight:700}
+.lgA-ed{border-color:#1f5c3f}
+.lgA-img{border-radius:8px;overflow:hidden;aspect-ratio:16/10;background:#0f3a27;margin-top:8px}
+.lgA-img img,.lgA-img svg{width:100%;height:100%;object-fit:cover;display:block}
