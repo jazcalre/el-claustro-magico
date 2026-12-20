@@ -12,7 +12,7 @@ export const CRIATURAS: Record<TipoCriatura, { pm: number; dano: number; golpes:
 };
 export const R = {
   VIT: 100, REVIVE: 50, CAIDO_MS: 10_000, RESCATE_PM: 30, MAX_BONIF: 2,
-  PROTEGO_MS: 2000, PROTEGO_CD: 5000, CUENTA_MS: 5000, MARGEN_MS: 1500,
+  PROTEGO_MS: 2000, PROTEGO_CD: 5000, PATRONUM_CD: 2200, CUENTA_MS: 5000, MARGEN_MS: 1500,
   TOL_GOLPE: 1600,          // diferencia aceptada entre el momento del ataque y el reporte del celular
   TOL_RELOJ: 5000,          // un evento no puede venir con una hora muy distinta a la del servidor
   MS_POR_GOLPE: 180,        // tiempo mínimo entre la aparición y la derrota, por impacto
@@ -20,7 +20,7 @@ export const R = {
 };
 
 /* ── Criaturas de la partida: iguales para todos los jugadores (misma semilla) ── */
-export interface Criatura { id: number; tipo: TipoCriatura; t: number; az: number; el: number; dist: number; a0: number; per: number; fin: number }
+export interface Criatura { id: number; tipo: TipoCriatura; t: number; az: number; el: number; dist: number; a0: number; per: number; fin: number; g: number }
 export function azar(seed: number) {
   let s = seed | 0;
   return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -34,17 +34,22 @@ export function plan(seed: number, durMs: number): Criatura[] {
   const P: Record<TipoCriatura, { primero: number; intervalo: [number, number]; a0: [number, number]; per: [number, number]; el: [number, number]; dist: [number, number]; cierre: number }> = {
     duende: { primero: 1400, intervalo: [1600, 2400], a0: [3600, 5000], per: [4300, 5300], el: [0.05, 0.5], dist: [3.5, 5.5], cierre: 2600 },
     arana: { primero: 900, intervalo: [2700, 3700], a0: [4600, 6000], per: [4800, 5800], el: [-0.5, -0.22], dist: [4.5, 6.5], cierre: 3600 },
-    dementor: { primero: 3200, intervalo: [4200, 5400], a0: [5600, 7000], per: [5600, 6600], el: [-0.02, 0.22], dist: [6.5, 8.5], cierre: 4500 },
+    dementor: { primero: 3000, intervalo: [2900, 3700], a0: [4000, 5000], per: [3900, 4700], el: [-0.02, 0.22], dist: [6.5, 8.5], cierre: 4000 },
   };
   let id = 0;
   for (const e of etapas(durMs)) {
     const p = P[e.tipo];
     let t = e.desde + p.primero, n = 0;
     while (t < e.hasta - p.cierre) {
+      // Dificultad creciente: a medida que avanza la etapa, aparecen más seguido y atacan antes.
+      const prog = (t - e.desde) / (e.hasta - e.desde);
+      const ritmo = 1 - (e.tipo === 'dementor' ? 0.45 : 0.3) * prog;
       // Las tres primeras aparecen por delante; después, en cualquier dirección.
       const az = n < 3 ? (r() - 0.5) * 1.6 : r() * Math.PI * 2 - Math.PI;
-      out.push({ id: id++, tipo: e.tipo, t: Math.round(t), az, el: entre(...p.el), dist: entre(...p.dist), a0: Math.round(entre(...p.a0)), per: Math.round(entre(...p.per)), fin: e.hasta });
-      t += entre(...p.intervalo); n++;
+      // En la segunda mitad llegan dementores más poderosos que resisten el primer Patronum.
+      const g = e.tipo === 'dementor' && prog > 0.45 ? 2 : CRIATURAS[e.tipo].golpes;
+      out.push({ id: id++, tipo: e.tipo, t: Math.round(t), az, el: entre(...p.el), dist: entre(...p.dist), a0: Math.round(entre(...p.a0) * (0.6 + 0.4 * ritmo)), per: Math.round(entre(...p.per) * (0.6 + 0.4 * ritmo)), fin: e.hasta, g });
+      t += entre(...p.intervalo) * ritmo; n++;
     }
   }
   return out;
@@ -78,7 +83,7 @@ export function simular(seed: number, durMs: number, jugadores: string[], evento
       if (!c || s.derrotadas.has(c.id)) continue;
       const info = CRIATURAS[c.tipo];
       if (d.h !== info.hechizo) continue;
-      if (e.ct < c.t + info.golpes * R.MS_POR_GOLPE || e.ct > c.fin + R.GRACIA_FIN) continue;
+      if (e.ct < c.t + c.g * R.MS_POR_GOLPE || e.ct > c.fin + R.GRACIA_FIN) continue;
       s.derrotadas.add(c.id); s.kills++; s.pm += info.pm; if (c.tipo === 'dementor') s.dementores++;
       aceptados.add(e.clave);
     } else if (e.tipo === 'golpe') {

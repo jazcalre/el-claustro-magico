@@ -281,7 +281,7 @@ export class Motor {
     return true;
   }
   patronum(ms: number) {
-    this.cargaHasta = performance.now() + 1500;
+    this.cargaHasta = performance.now() + R.PATRONUM_CD;
     S.patronum(); vibrar([30, 40, 60]); this.o.efecto('patronum');
     const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion);
     const desde = this.varita();
@@ -298,7 +298,14 @@ export class Motor {
     for (const v of this.vivas.values()) {
       if (v.c.tipo !== 'dementor' || v.muerta != null || v.huye != null) continue;
       const p = this.centroDe(v);
-      if (f.angleTo(p) < 0.36 + Math.atan(0.8 / p.length())) setTimeout(() => this.derrotar(v, 'patronum', this.o.reloj()), Math.min(500, p.length() * 45));
+      if (f.angleTo(p) < 0.24 + Math.atan(0.7 / p.length())) setTimeout(() => {
+        if (v.muerta != null || v.huye != null || this.caidoHasta != null || this.terminado) return;
+        v.golpes++; v.u.uFlash.value = 1;
+        if (v.golpes >= v.c.g) return this.derrotar(v, 'patronum', this.o.reloj());
+        // Dementor poderoso: retrocede, pero vuelve. Hace falta otro Patronum.
+        S.impacto(this.pan(v)); this.o.mensaje('¡Resiste! Otro Patronum', 'aviso');
+        const g = v.acciones.golpe; if (g) { v.base.fadeOut(0.08); g.reset().setLoop(THREE.LoopOnce, 1).fadeIn(0.08).play(); }
+      }, Math.min(500, p.length() * 45));
     }
     return true;
   }
@@ -361,8 +368,8 @@ export class Motor {
     const s = ms - c.t, aproxFin = c.a0 - 1300;
     const cerca = CERCA[c.tipo];
     let dist = c.dist + (cerca - c.dist) * ease(s / Math.max(800, aproxFin));
-    const w = c.tipo === 'duende' ? 1.3 : c.tipo === 'arana' ? 0.6 : 0.35;
-    let az = c.az + Math.sin(s / 1000 * w + c.id) * (c.tipo === 'duende' ? 0.45 : c.tipo === 'arana' ? 0.22 : 0.15);
+    const w = c.tipo === 'duende' ? 1.3 : c.tipo === 'arana' ? 0.6 : 0.55;
+    let az = c.az + Math.sin(s / 1000 * w + c.id) * (c.tipo === 'duende' ? 0.45 : c.tipo === 'arana' ? 0.22 : 0.32);
     let el = c.el;
     if (c.tipo === 'duende') {
       // Cambios bruscos de dirección: saltos suaves entre puntos al azar cada ~1,1 s
@@ -476,7 +483,7 @@ export class Motor {
         if (v && v.muerta == null && v.huye == null && this.caidoHasta == null && !this.terminado) {
           v.golpes++; v.u.uFlash.value = 1;
           S.impacto(this.pan(v));
-          if (v.golpes >= CRIATURAS[v.c.tipo].golpes) this.derrotar(v, 'stupefy', this.o.reloj());
+          if (v.golpes >= v.c.g) this.derrotar(v, 'stupefy', this.o.reloj());
           else { const g = v.acciones.golpe; if (g) { v.base.fadeOut(0.08); g.reset().setLoop(THREE.LoopOnce, 1).fadeIn(0.08).play(); } }
         }
       }
