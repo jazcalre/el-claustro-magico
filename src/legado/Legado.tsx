@@ -306,7 +306,7 @@ function MisionCard({ m }: { m: MisionV }) {
       <div className="lg-candado"><CandadoIcon size={30} /></div>
       <div>
         <h3>Misión secreta {m.n}</h3>
-        <p className="lg-sub">Se revela el {diaLargo(m.revela_at)}</p>
+        <p className="lg-sub">Se revela el {diaLargo(m.revela_at)} a las {hora(m.revela_at)} h</p>
       </div>
     </article>
   );
