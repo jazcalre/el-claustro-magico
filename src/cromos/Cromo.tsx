@@ -52,10 +52,6 @@ export function Descubrimiento({ cromo: c, casa, estado, onSeguir }: { cromo: Cr
           ? <>{c.nombre} ha lanzado una maldición sobre tu casa. ¡{h} pierde {x}!</>
           : <>{c.nombre} ha recompensado tu curiosidad. ¡{h} recibe {x}!</>}</p>
         <p className="cp-res"><Crest house={casa} size={34} /><b>{conSigno(c)} {c.puntos === 1 ? 'punto' : 'puntos'} para tu casa</b></p>
-        <div className="cp-social">
-          <h2>¿Compartirás tu descubrimiento o guardarás silencio?</h2>
-          <p>Podés contarles a los demás qué encontraste… o conservar el secreto y dejar que descubran por sí mismos qué magia ocultan los cromos restantes.</p>
-        </div>
         <button className="cp-cta" onClick={onSeguir}>Continuar al Claustro</button>
       </div>
     </Pantalla>

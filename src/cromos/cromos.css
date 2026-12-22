@@ -30,8 +30,6 @@
 .cp-res{display:flex;align-items:center;gap:10px;padding:10px 18px;border-radius:10px;background:rgba(227,185,104,.16);border:1px solid #c99f4e}
 .cp-res b{font:400 23px/1.15 var(--title);color:#ffe9ae}
 .cp-pag.mal .cp-res{background:rgba(150,30,20,.28);border-color:#b3564a}.cp-pag.mal .cp-res b{color:#ffcfc2}
-.cp-social{border-top:1px solid rgba(227,185,104,.35);padding-top:16px;display:flex;flex-direction:column;gap:8px}
-.cp-social h2{font-size:22px;color:#f1dfb5}.cp-social p{font-size:16px;color:#d8c194}
 .cp-cta{min-height:52px;padding:12px 26px;border-radius:4px;border:1px solid #f7e3ae;background:linear-gradient(#e9c76a,#b88a3a);color:#2a1408;font:700 17px var(--body);margin-top:4px}
 .cp-pag :focus-visible{outline-color:#ffe9ae}
 html.rm .cp-carta,html.rm .cp-txt{animation:none!important}
