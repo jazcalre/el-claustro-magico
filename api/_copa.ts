@@ -40,7 +40,11 @@ export interface Buho {
   activa_at: string; bono: number; cerrada: boolean; ronda: number; excluidos: string[];
   primero: string | null; primero_at: string | null; completada_at: string | null; updated_at: string;
 }
+/** Los Cromos Perdidos (11-cromos.sql): puntos siempre positivo; si es maldición, resta. */
+export interface CromosCfg { activa: boolean; desbloqueada_at: string | null }
+export interface Cromo { id: string; num: number; nombre: string; maldicion: boolean; puntos: number; token: string; imagen: string | null; prof: string | null; reclamado_at: string | null }
 export interface Datos_ {
+  cromos?: { cfg: CromosCfg; lista: Pick<Cromo, 'id' | 'nombre' | 'maldicion' | 'puntos' | 'prof' | 'reclamado_at'>[]; vistos: string[] } | null;
   umbral?: Umbral | null;
   buho?: Buho | null;
   defensa?: { oficial_id: string | null; partidas: PartidaMin[] } | null;
@@ -73,6 +77,12 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
   const dc = await sb.from('defensa_config').select('oficial_id').eq('id', 1).maybeSingle();
   const dp = dc.error || !(dc.data as any)?.oficial_id ? null
     : await sb.from('defensa_partidas').select('id,tipo,estado,resultado,fin_at,desempate_de').in('tipo', ['oficial', 'desempate']).eq('estado', 'finalizada');
+  // Los Cromos Perdidos también (11-cromos.sql).
+  const [kc, kl, kv] = await Promise.all([
+    sb.from('cromos_perdidos_config').select('activa,desbloqueada_at').eq('id', 1).maybeSingle(),
+    sb.from('cromos_perdidos').select('id,nombre,maldicion,puntos,prof,reclamado_at').order('num'),
+    sb.from('cromos_perdidos_vistos').select('prof'),
+  ]);
   const err = q.find(r => r.error)?.error;
   if (err) throw err;
   if (!q[0].data) throw new Error('copa_sin_configurar');
@@ -83,6 +93,7 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
     ajustes: (q[8].data || []) as Ajuste[], profs: (q[9].data || []) as ProfRow[],
     umbral: um.error ? null : (um.data as Umbral | null),
     buho: bu.error ? null : (bu.data as Buho | null),
+    cromos: kc.error || kl.error || kv.error || !kc.data ? null : { cfg: kc.data as CromosCfg, lista: (kl.data || []) as any, vistos: (kv.data || []).map((v: any) => v.prof) },
     defensa: dc.error || !dc.data ? null : { oficial_id: (dc.data as any).oficial_id, partidas: dp && !dp.error ? (dp.data || []) as PartidaMin[] : [] },
   };
 }
@@ -102,7 +113,7 @@ export const secretasAbiertas = (cfg: Cfg, now: number) => now >= T(cfg.secretas
 export const compiten = (d: Datos_) => d.profs.filter(p => !p.honorario && p.house);
 
 /* ── Puntos ── */
-export interface Mov { clave: string; t: string; tipo: 'entrega' | 'voto' | 'recibido' | 'gana' | 'secreta' | 'presencial' | 'ajuste' | 'umbral' | 'buho' | 'defensa'; prof: string | null; casa: Casa; puntos: number; mision?: string; detalle: string }
+export interface Mov { clave: string; t: string; tipo: 'entrega' | 'voto' | 'recibido' | 'gana' | 'secreta' | 'presencial' | 'ajuste' | 'umbral' | 'buho' | 'defensa' | 'cromo'; prof: string | null; casa: Casa; puntos: number; mision?: string; detalle: string }
 
 /** Votos válidos por entrega de una misión (excluye propios, misma casa, honorarios e inválidas). */
 export function conteo(d: Datos_, m: Mision) {
@@ -165,6 +176,7 @@ export function movimientos(d: Datos_, now: number): Mov[] {
   }
   out.push(...bonosUmbral(d, now));
   out.push(...bonoBuho(d, now));
+  out.push(...bonosCromos(d, now));
   out.push(...bonoDefensa(d, now));
   return out.sort((a, b) => T(a.t) - T(b.t));
 }
@@ -205,6 +217,15 @@ export function bonoDefensa(d: Datos_, now: number): Mov[] {
   return [{ clave: `defensa:${g.partida}`, t: g.at, tipo: 'defensa', prof: p.id, casa: p.house, puntos: PUNTOS_DEFENSA, detalle: 'Defensa contra las Artes Oscuras: Maestro de Defensa contra las Artes Oscuras' }];
 }
 
+/** Los Cromos Perdidos: un movimiento por cromo descubierto (sale de la fila del cromo, así que no puede haber dos). */
+export function bonosCromos(d: Datos_, now: number): Mov[] {
+  return (d.cromos?.lista || []).flatMap((c): Mov[] => {
+    const p = c.prof ? d.profs.find(x => x.id === c.prof) : undefined;
+    if (!p || p.honorario || !p.house || !c.puntos || !(T(c.reclamado_at) <= now)) return [];
+    return [{ clave: `cromo:${c.id}`, t: c.reclamado_at!, tipo: 'cromo', prof: p.id, casa: p.house, puntos: c.maldicion ? -c.puntos : c.puntos, detalle: `Los Cromos Perdidos: ${c.nombre}` }];
+  });
+}
+
 export function totales(movs: Mov[]) {
   const casas = Object.fromEntries(CASAS.map(c => [c, 0])) as Record<Casa, number>;
   const profs: Record<string, number> = {};
@@ -212,7 +233,7 @@ export function totales(movs: Mov[]) {
   for (const m of movs) {
     casas[m.casa] += m.puntos;
     if (m.prof) profs[m.prof] = (profs[m.prof] || 0) + m.puntos;
-    const k = m.tipo === 'secreta' ? 'secreta' : m.tipo === 'presencial' || m.tipo === 'umbral' ? 'presencial' : m.tipo === 'ajuste' ? 'ajuste' : 'digital';
+    const k = m.tipo === 'secreta' ? 'secreta' : m.tipo === 'presencial' || m.tipo === 'umbral' || m.tipo === 'cromo' ? 'presencial' : m.tipo === 'ajuste' ? 'ajuste' : 'digital';
     porTipo[m.casa][k] += m.puntos;
   }
   return { casas, profs, porTipo };
@@ -350,6 +371,15 @@ export function vistaProfesor(d: Datos_, now: number, profId: string | undefined
     ...(procl ? { puntos: p.puntos } : {}),
   }));
 
+  // Misión secreta: hasta el primer descubrimiento no viaja nada. Después, solo el contador (ni quién, ni qué personajes, ni puntos).
+  const k = d.cromos;
+  const cromos = k && T(k.cfg.desbloqueada_at) <= now ? {
+    cromos: {
+      descubiertos: k.lista.filter(c => c.prof && T(c.reclamado_at) <= now).length, total: k.lista.length,
+      activa: k.cfg.activa && !procl, nueva: !!yo && !k.vistos.includes(yo.id),
+    },
+  } : {};
+
   const misMovs = compito ? movs.filter(x => x.prof === yo!.id) : [];
   const publicas = d.misiones.filter(m => m.activa);
   return {
@@ -362,7 +392,7 @@ export function vistaProfesor(d: Datos_, now: number, profId: string | undefined
       historial: final ? null : misMovs.map(x => ({ t: x.t, puntos: x.puntos, detalle: x.detalle })),
       progreso: { hechas: publicas.filter(m => d.entregas.some(e => e.mision === m.id && e.prof === yo.id && !e.invalida && T(e.created_at) <= now)).length, total: publicas.length },
     } : null,
-    misiones, secreta, presenciales,
+    misiones, secreta, presenciales, ...cromos,
   };
 }
 

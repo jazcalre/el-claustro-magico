@@ -27,6 +27,7 @@ export interface CopaV {
   casas: Record<HouseId, number> | null; campeon: Campeon | null;
   yo: { id: string; casa: HouseId | null; honorario: boolean; compite: boolean; puntos: number | null; historial: { t: string; puntos: number; detalle: string }[] | null; progreso: { hechas: number; total: number } } | null;
   misiones: MisionV[]; secreta: SecretaV | null; presenciales: PresencialV[];
+  cromos?: { descubiertos: number; total: number; activa: boolean; nueva: boolean };   // solo después del primer descubrimiento
 }
 
 const MSG: Record<string, string> = {

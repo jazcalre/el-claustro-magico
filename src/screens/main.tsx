@@ -1,3 +1,5 @@
+import { ColeccionCromos } from '../cromos/Mision';
+import type { MisCromos } from '../cromos/api';
 import { REMOTE } from '../remote';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -130,13 +132,14 @@ export function BigMap({ me, profs, onClose }: { me: Prof; profs: Prof[]; onClos
   );
 }
 
-export function Nav({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
+export function Nav({ tab, onTab, nueva }: { tab: Tab; onTab: (t: Tab) => void; nueva?: boolean }) {
   const items: [Tab, string, 'castle' | 'quill' | 'cameo' | 'copa'][] = [['inicio', 'Inicio', 'castle'], ['diario', 'Diario', 'quill'], ['copa', 'Copa', 'copa'], ['perfil', 'Mi perfil', 'cameo']];
   return (
     <nav className="nav" aria-label="Navegación principal">
       {items.map(([k, l, i]) => (
         <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => onTab(k)}>
           {i === 'copa' ? <CopaIcon /> : <Icon name={i} />}<span>{l}</span>
+          {k === 'copa' && nueva && <i className="cp-dot" role="img" aria-label="Hay una nueva misión" />}
         </button>
       ))}
     </nav>
@@ -326,7 +329,7 @@ export function Diary({ me, profs, posts, setPosts, remote, onOficial }: { me: P
   );
 }
 
-export function Profile({ me, reduce, onPhoto, onReduce, onAvatar }: { me: Prof; reduce: boolean; onPhoto: (s: string) => Promise<void> | void; onReduce: (b: boolean) => void; onAvatar: (a: 'selfie' | 'cromo') => void }) {
+export function Profile({ me, reduce, onPhoto, onReduce, onAvatar, cromos }: { cromos?: MisCromos; me: Prof; reduce: boolean; onPhoto: (s: string) => Promise<void> | void; onReduce: (b: boolean) => void; onAvatar: (a: 'selfie' | 'cromo') => void }) {
   const inp = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<'' | 'loading' | 'ok' | 'error'>('');
   const [errMsg, setErrMsg] = useState('');
@@ -359,6 +362,7 @@ export function Profile({ me, reduce, onPhoto, onReduce, onAvatar }: { me: Prof;
           </div>
         )}
       </section>
+      {cromos && <ColeccionCromos c={cromos} />}
       {me.portrait && (
         <section className="pick-avatar">
           <h2>Imagen de perfil</h2>

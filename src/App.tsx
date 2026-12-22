@@ -15,6 +15,8 @@ import { Umbral } from './umbral/Umbral';
 import { BuhoMinisterial } from './buho/Buho';
 import { Campana, Correspondencia } from './correo/Correspondencia';
 import { Carta, Correo, enfocar, fetchCorreo, leer, leerTodas, ponerBadge, renovarAvisos } from './correo/api';
+import { CromoEscaneado } from './cromos/Cromo';
+import { cromosGet, MisCromos } from './cromos/api';
 import { DefensaAviso } from './defensa/Aviso';
 // Defensa contra las Artes Oscuras: se descarga aparte solo al entrar (Three.js no pesa en el resto del Claustro).
 const Defensa = lazy(() => import('./defensa/Defensa'));
@@ -24,7 +26,7 @@ const Cargando = () => <p style={{ font: '18px Georgia,serif', color: '#d9c79f',
 const PATH = location.pathname.replace(/\/+$/, '');
 export default function Root() {
   if (PATH === '/defensa' || PATH === '/defensa/tv') return <Suspense fallback={<Cargando />}>{PATH === '/defensa' ? <Defensa /> : <DefensaTV />}</Suspense>;
-  return PATH === '/gran-comedor' ? <GranComedor /> : PATH === '/umbral' ? <Umbral /> : <App />;
+  return PATH === '/gran-comedor' ? <GranComedor /> : PATH === '/umbral' ? <Umbral /> : PATH === '/cromo' ? <CromoEscaneado /> : <App />;
 }
 
 // En qué pantalla debería estar un invitado según lo que dice la base.
@@ -108,6 +110,25 @@ function App() {
       if (b) enfocar(b, c);
     }
   };
+  // Los Cromos Perdidos: indicador de nueva misión y colección privada (nada hasta que alguien descubre el primero).
+  const [cromos, setCromos] = useState<MisCromos>();
+  const refreshCromos = async (fotos = false) => {
+    if (!REMOTE || !code.current) return;
+    try {
+      const n = await cromosGet(code.current);
+      const firma = (c?: MisCromos) => JSON.stringify(c, (k, v) => (k === 'src' ? !!v : v));
+      setCromos(o => (!fotos && firma(o) === firma(n) ? o : n));   // sin novedades se conservan los links: las imágenes no parpadean
+    } catch { /* sin conexión o sin la tabla: no se muestra nada */ }
+  };
+  useEffect(() => {
+    if (s.stage !== 'app') return;
+    refreshCromos();
+    const f = () => { if (document.visibilityState === 'visible') refreshCromos(); };
+    const iv = setInterval(f, 30000);
+    document.addEventListener('visibilitychange', f);
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', f); };
+  }, [s.stage]);
+  useEffect(() => { if (s.stage === 'app' && s.tab === 'perfil') refreshCromos(true); }, [s.tab]);
   const abrirCarta = (c: Carta) => {
     if (!c.leida && code.current) {
       setCorreo(x => { const n = Math.max(0, x.noLeidas - 1); ponerBadge(n); return { ...x, noLeidas: n, items: x.items.map(i => i.id === c.id ? { ...i, leida: true } : i) }; });
@@ -226,9 +247,9 @@ function App() {
           } : undefined}
           onOficial={enlace => { setCopaOpen(enlace.split('/')[1]); set(st => ({ ...st, tab: 'copa' })); }} />
       : s.tab === 'copa'
-        ? (REMOTE ? <Copa key={copaN} code={code.current} me={me} profs={s.profs} open={copaOpen} setOpen={setCopaOpen} notice={setNotice} /> : <main className="copa"><p className="info">La Copa de las Casas funciona con la base real del Claustro.</p></main>)
+        ? (REMOTE ? <Copa key={copaN} code={code.current} me={me} profs={s.profs} open={copaOpen} setOpen={setCopaOpen} notice={setNotice} onCromosVisto={() => setCromos(c => c && { ...c, nueva: false })} /> : <main className="copa"><p className="info">La Copa de las Casas funciona con la base real del Claustro.</p></main>)
       : s.tab === 'perfil'
-        ? <Profile me={me} reduce={s.reduce} onReduce={b => set(st => ({ ...st, reduce: b }))} onPhoto={async photo => {
+        ? <Profile me={me} cromos={cromos} reduce={s.reduce} onReduce={b => set(st => ({ ...st, reduce: b }))} onPhoto={async photo => {
           if (REMOTE) await uploadPhoto('selfie', me.id, photo, code.current);
           set(st => updProf(st, me.id, { photo }));
           if (REMOTE) refreshPhotos(true);
@@ -244,7 +265,7 @@ function App() {
         <div key={s.tab} className="tab-fade">{tabView}</div>
         {REMOTE && code.current && <Campana n={correo.noLeidas} onOpen={() => { setCartas(true); refreshCorreo(); }} />}
         {cartas && code.current && <Correspondencia correo={correo} profs={s.profs} me={me} code={code.current} onClose={() => setCartas(false)} onGo={abrirCarta} onReadAll={leerTodo} />}
-        <Nav tab={s.tab} onTab={tab => { if (tab === 'inicio' && s.tab !== 'inicio' && !reduce) { setIntro(true); setIntroShown(true); } else if (tab !== 'inicio') setIntroShown(false); set(st => ({ ...st, tab })); if (tab === 'copa') setCopaOpen(undefined); if (tab === 'diario') refreshDiary(); }} />
+        <Nav tab={s.tab} nueva={!!cromos?.nueva} onTab={tab => { if (tab === 'inicio' && s.tab !== 'inicio' && !reduce) { setIntro(true); setIntroShown(true); } else if (tab !== 'inicio') setIntroShown(false); set(st => ({ ...st, tab })); if (tab === 'copa') setCopaOpen(undefined); if (tab === 'diario') refreshDiary(); }} />
         {intro && !reduce && <HomeIntro onDone={() => setIntro(false)} />}
         {big && <BigMap me={me} profs={s.profs} onClose={() => setBig(false)} />}
       </div>
