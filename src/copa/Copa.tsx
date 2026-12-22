@@ -6,6 +6,7 @@ import { compressVideo } from '../video';
 import { Crest, Icon } from '../ui/art';
 import { Avatar } from '../ui/avatar';
 import { Campo, CopaV, Datos, EntregaV, MisionV, SecretaV, copaPost, fetchCopa, fmtCorta, fmtDia, fmtFecha, subirArchivo } from './api';
+import { CromosCard, CromosMision } from '../cromos/Mision';
 import { Comentarios } from '../correo/Comentarios';
 import { useFoco } from '../correo/api';
 import { CopaDefs, Gem, HourglassRow, Lock, MinistrySeal, ORDEN, PruebaIcon, Skull } from './art';
@@ -70,7 +71,7 @@ function Contador({ c }: { c: { hechas: number; total: number } }) {
 }
 
 /* ── Pantalla principal ── */
-export interface CopaProps { code?: string; me: Prof; profs: Prof[]; open?: string; setOpen: (v?: string) => void; notice: (t: string) => void; query?: string; preview?: boolean }
+export interface CopaProps { code?: string; me: Prof; profs: Prof[]; open?: string; setOpen: (v?: string) => void; notice: (t: string) => void; query?: string; preview?: boolean; onCromosVisto?: () => void }
 export function Copa(props: CopaProps) {
   const { code, open, setOpen, query = '' } = props;
   const [v, setV] = useState<CopaV>();
@@ -94,6 +95,7 @@ export function Copa(props: CopaProps) {
       <CopaDefs />
       {v.simulado && <p className="sim-badge">Vista previa simulada: {fmtCorta(v.now)}</p>}
       {open === 'secreta' && v.secreta ? <Secreta {...props} s={v.secreta} reload={load} />
+        : open === 'cromos' && v.cromos ? <CromosMision c={v.cromos} code={code} preview={props.preview} onBack={() => setOpen(undefined)} onVisto={() => { setV(x => x?.cromos ? { ...x, cromos: { ...x.cromos, nueva: false } } : x); props.onCromosVisto?.(); }} />
         : m && m.estado !== 'bloqueada' ? <Mision {...props} v={v} m={m} reload={load} />
           : <CopaHome {...props} v={v} onRules={() => setRules(true)} />}
       {rules && <Reglamento onClose={() => setRules(false)} />}
@@ -157,6 +159,7 @@ function CopaHome({ v, me, profs, setOpen, onRules }: CopaProps & { v: CopaV; on
 
       <section className="ms-list">
         <h2 className="sec-t">Misiones del Ministerio</h2>
+        {v.cromos && <CromosCard c={v.cromos} onOpen={() => setOpen('cromos')} />}
         {v.misiones.map(m => m.estado === 'bloqueada'
           ? (
             <div key={m.id} className="ms-card locked" aria-label={`Misión ${N2(m.num)} clasificada`}>

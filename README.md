@@ -69,3 +69,11 @@ npm run build:artifact  # un solo HTML para la vista previa en Claude → dist-a
 - `api/legado.ts`: vista del alumno (las misiones bloqueadas viajan solo con número y fecha), bienvenida + Sombrero (acredita la misión 1 una vez), reclamo de la capa; y para la directora: aprobar/quitar, editar, desbloquear, ceremonia y reiniciar (pruebas).
 - Enlace personal: `/legado/<alumno>?k=<llave>`. La llave queda guardada en el celular y en la dirección (así la app instalada entra sola).
 - Admin: pestaña «El Legado Mágico» del panel (mismo login de administradora).
+
+## Los Cromos Perdidos (misión secreta)
+
+- `supabase/11-cromos.sql` (solo agrega): `cromos_perdidos_config`, `cromos_perdidos` (una fila por cromo, con el código del QR y quién lo descubrió) y `cromos_perdidos_vistos`.
+- `api/cromos.ts`: el QR abre `/cromo?q=<código>` y reclama el cromo; gana uno solo (`update … where prof is null`). Los puntos son un movimiento derivado de esa fila en `api/_copa.ts` (`bonosCromos`): no hay sumas dobles y anular los revierte solo.
+- El primer descubrimiento fija `desbloqueada_at`: recién ahí la misión viaja a los celulares (solo el contador), con aviso en la Correspondencia y punto rojo en «Copa».
+- La anfitriona honoraria y la sesión de administradora nunca reclaman: al escanear ven el modo prueba.
+- Front: `src/cromos/`. Admin: pestaña «Cromos Perdidos». Los QR descargados apuntan siempre a la web de producción.

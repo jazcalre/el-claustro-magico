@@ -129,6 +129,11 @@ export function eventosSistema(d: Datos_, now: number): Evento[] {
       if (comp.has(s.prof)) out.push({ clave: `secreta:${s.prof}`, t: sec, tipo: 'mision', texto: 'te entregó un expediente confidencial: tu misión secreta ya está disponible', destino: 'copa/secreta', para: [s.prof] });
     }
   }
+  // Los Cromos Perdidos: cuando alguien descubre el primero (sin contar quién ni cuál).
+  const k = d.cromos?.cfg.desbloqueada_at;
+  if (k && now >= T(k)) {
+    out.push({ clave: `cromos:${k}`, t: T(k), tipo: 'mision', texto: 'desclasificó una misión secreta: «Los Cromos Perdidos»', extracto: 'Diez antiguos cromos mágicos han sido dispersados por Hogwarts.', destino: 'copa/cromos', para: todos });
+  }
   // El Umbral de Hogwarts (actividad presencial del 25/12): cuando llega la hora y la Dirección lo habilita.
   const u = d.umbral;
   if (u && u.habilitada && now >= T(u.abre_at)) {
