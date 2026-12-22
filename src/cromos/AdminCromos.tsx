@@ -3,7 +3,6 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { HOUSE, HouseId, Prof } from '../data';
-import { shrinkImage } from '../store';
 import { fmtCorta } from '../copa/api';
 import { AdminCromo, AdminV, conSigno, cromosAdmin, cromosPost, subirImagen } from './api';
 import { CaraCromo, Descubrimiento, YaRevelado } from './Cromo';
@@ -15,6 +14,20 @@ const enlace = (c: AdminCromo) => `${BASE}/cromo?q=${c.token}`;
 const archivo = (c: AdminCromo) => `cromo-${String(c.num).padStart(2, '0')}-${c.nombre.toLowerCase().replace(/\s+/g, '-')}.png`;
 const qr = (c: AdminCromo) => QRCode.toDataURL(enlace(c), { width: 1000, margin: 4, errorCorrectionLevel: 'M', color: { dark: '#2a1408', light: '#ffffff' } });
 const bajar = (href: string, name: string) => { const a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
+
+/** Achica la imagen conservando el fondo transparente (WebP, o PNG si el navegador no sabe hacer WebP). */
+async function achicar(file: File, max = 1100): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise<void>((ok, bad) => { img.onload = () => ok(); img.onerror = () => bad(new Error('No pudimos leer esa imagen.')); img.src = url; });
+    const r = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise<Blob>((ok, bad) => c.toBlob(b => (b ? ok(b) : bad(new Error('No pudimos leer esa imagen.'))), 'image/webp', 0.9));
+  } finally { URL.revokeObjectURL(url); }
+}
 
 type Act = (f: () => Promise<AdminV>, msg: string) => Promise<boolean>;
 
@@ -48,7 +61,7 @@ export function AdminCromos({ profs }: { profs: Prof[] }) {
         <p>Búsqueda: <b>{a.proclamada ? 'terminada (la Copa ya fue proclamada)' : a.activa ? 'activa' : 'desactivada'}</b> · <b>{hechos} de {a.cromos.length}</b> descubiertos, {a.cromos.length - hechos} pendientes</p>
         <p className="a-hint">{a.desbloqueada_at ? `La misión está a la vista de todos desde ${fmtCorta(a.desbloqueada_at)}.` : 'La misión sigue oculta: aparece para todos cuando un profesor reclame el primer cromo.'}</p>
         {!a.activa && !a.proclamada && <p className="a-hint">Mientras esté desactivada, quien escanee un QR ve «Este cromo todavía duerme» y no pasa nada más.</p>}
-        {sinImagen > 0 && <p className="a-hint warn">{sinImagen === 1 ? 'Falta cargar 1 imagen' : `Faltan cargar ${sinImagen} imágenes`}: mientras tanto se muestra un emblema con la inicial.</p>}
+        {sinImagen > 0 && <p className="a-hint warn">{sinImagen === 1 ? 'Falta cargar 1 imagen' : `Faltan cargar ${sinImagen} imágenes`} (cuadradas, idealmente PNG con fondo transparente). Mientras tanto se muestra un emblema con la inicial.</p>}
         <div className="a-btns">
           <button className={'abtn' + (a.activa ? '' : ' primary')} disabled={busy} onClick={() => act(() => cromosPost({ accion: 'activar', valor: !a.activa }), a.activa ? 'Búsqueda desactivada.' : 'Búsqueda activada.')}>{a.activa ? 'Desactivar la búsqueda' : 'Activar la búsqueda'}</button>
           <button className="abtn" onClick={() => setPrueba(a.cromos[0].id)}>Probar la experiencia</button>
@@ -76,7 +89,7 @@ function Ficha({ c, a, act, busy, nombre, onProbar }: { c: AdminCromo; a: AdminV
   useEffect(() => { setPts(String(c.puntos)); }, [c.puntos]);
   const abrir = () => { setF({ prof: c.prof || '', puntos: String(c.puntos) }); setAnular(false); setEdit(true); };
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
-  const imagen = (file: File) => act(async () => subirImagen(c.id, await (await fetch(await shrinkImage(file, 1100))).blob()), `Imagen de ${c.nombre} guardada.`);
+  const imagen = (file: File) => act(async () => subirImagen(c.id, await achicar(file)), `Imagen de ${c.nombre} guardada.`);
   return (
     <div className={'a-card cp-ficha' + (c.prof ? ' hecho' : '')}>
       <div className="cp-f-top">

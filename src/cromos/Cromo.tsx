@@ -8,13 +8,14 @@ import './cromos.css';
 
 const conPunto = (t: string) => (/[.!?]$/.test(t) ? t : t + '.');
 
-/** La cara del cromo: la imagen cargada por la Dirección o, si falta, un emblema con la inicial. */
+/** La cara del cromo: la imagen cargada por la Dirección (cuadrada, sin marco y con su transparencia) o, si falta, un emblema con la inicial. */
 export function CaraCromo({ c }: { c: Pick<CromoV, 'nombre' | 'src' | 'maldicion'> }) {
   const [falla, setFalla] = useState(false);
   useEffect(() => setFalla(false), [c.src]);
+  const foto = !!c.src && !falla;
   return (
-    <span className={'cp-cara' + (c.maldicion ? ' mal' : '')}>
-      {c.src && !falla ? <img src={c.src} alt={`Retrato de ${c.nombre}`} onError={() => setFalla(true)} />
+    <span className={'cp-cara' + (c.maldicion ? ' mal' : '') + (foto ? ' foto' : '')}>
+      {foto ? <img src={c.src!} alt={`Retrato de ${c.nombre}`} onError={() => setFalla(true)} />
         : <span className="cp-emblema" role="img" aria-label={c.nombre}><i aria-hidden="true">✦</i><b aria-hidden="true">{c.nombre[0]}</b><i aria-hidden="true">✦</i></span>}
     </span>
   );
