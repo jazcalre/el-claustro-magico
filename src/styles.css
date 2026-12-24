@@ -408,6 +408,8 @@ p{margin:0}
 .a-tabs{display:flex;gap:4px;border-bottom:1px solid #e2d5bf;margin-bottom:14px;overflow-x:auto}
 .a-tabs button{flex:none;white-space:nowrap;background:none;border:0;padding:10px 14px;min-height:44px;font:600 15px var(--modern);color:#6b5847;border-bottom:3px solid transparent}
 .a-tabs button.on{color:#7a1d0e;border-color:#7a1d0e}
+/* En la compu no hay forma cómoda de deslizar la fila: las pestañas bajan de renglón y se ven todas */
+@media(min-width:700px){.a-tabs{flex-wrap:wrap;overflow-x:visible}}
 .a-list{display:grid;gap:12px}
 .a-card{background:#fff;border:1px solid #e2d5bf;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .a-row{display:flex;gap:12px;align-items:flex-end}
