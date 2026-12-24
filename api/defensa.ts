@@ -7,10 +7,12 @@
 //  POST {accion:'episkey', obj, n} → rescate (uno solo por caída, lo garantiza la base).
 //  POST {accion:'nombre', nombre}  → el mago visitante dice cómo se llama.
 //  GET  ?tv=1&k=CLAVE[&p=partida] → resultados para la televisión (clave del proyector de la Copa).
+//  ?quidditch=1                    → Torneo de Quidditch (api/_quidditch.ts): comparte esta función porque Vercel Hobby admite 12.
 //  GET  ?admin=1 · POST Dirección: config | excluir | invitado | revocar | crear | iniciar | cancelar | reiniciar | cerrar_sala | anular_oficial
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { clean, errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 import { consolidar, etapaEn, Evento, Fila, ganadorFinal, PartidaMin, R, Resultado, simular } from './_defensa.js';
+import { handleQuidditch } from './_quidditch.js';
 
 const T = (s: string | null | undefined) => (s ? Date.parse(s) : NaN);
 const PUNTOS_CASA = 10;
@@ -470,11 +472,12 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
+  const quidditch = !!req.query?.quidditch;
   try {
-    const out = await handle(makeClient(), req.method, req.headers || {}, parseBody(req), req.query || {});
+    const out = await (quidditch ? handleQuidditch : handle)(makeClient(), req.method, req.headers || {}, parseBody(req), req.query || {});
     res.status(out.status).json(out.json);
   } catch (e: any) {
-    console.error('defensa', e?.message || e);
+    console.error(quidditch ? 'quidditch' : 'defensa', e?.message || e);
     res.status(500).json({ error: errorCode(e) });
   }
 }

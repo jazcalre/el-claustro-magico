@@ -64,7 +64,7 @@ async function vistaAdmin(sb: SupabaseClient, now: number) {
   });
   const json = {
     now: new Date(now).toISOString(), cfg: d.cfg, misiones, secretas: d.secretas, presenciales: d.presenciales,
-    pruebasAutomaticas: [...(d.runas?.oficial_id ? ['p1'] : []), ...(timosEnJuego(d.timos) ? ['p3'] : [])], ajustes: d.ajustes, profs: d.profs, movimientos: movs, totales: tot, campeon: campeon(d, tot.casas),
+    pruebasAutomaticas: [...(d.runas?.oficial_id ? ['p1'] : []), ...(timosEnJuego(d.timos) ? ['p3'] : []), ...(d.quidditch?.jugada ? ['p2'] : [])], ajustes: d.ajustes, profs: d.profs, movimientos: movs, totales: tot, campeon: campeon(d, tot.casas),
     compiten: compiten(d).map(p => p.id),
   };
   return firmar(sb, json);
@@ -327,6 +327,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     if (!p) return bad('prueba_invalida');
     if (p.id === 'p1' && d.runas?.oficial_id) return bad('prueba_automatica');   // sus puntos salen de la ronda de las runas
     if (p.id === 'p3' && timosEnJuego(d.timos)) return bad('prueba_automatica');
+    if (p.id === 'p2' && d.quidditch?.jugada) return bad('prueba_automatica');
     const maximo = Math.round(Number(body.maximo ?? p.maximo));
     if (!Number.isFinite(maximo) || maximo < 0 || maximo > 1000) return bad('maximo_invalido');
     const puntos: Record<string, number | null> = {};

@@ -20,7 +20,7 @@ export interface MisionV {
   entregas?: EntregaV[]; miVoto?: string | null; puedoVotar?: boolean; misPuntos?: number;
 }
 export interface SecretaV { estado: string; unlock_at: string; close_at?: string; abierta?: boolean; operacion?: string; consigna?: string; campos?: Campo[]; datos?: Datos | null; nota?: string | null; puntos?: number }
-export interface PresencialV { id: string; num: number; titulo: string; icono: string; estado: 'bloqueada' | 'abierta'; clasificada?: boolean; runas?: boolean; timos?: boolean; unlock_at?: string; descripcion?: string; maximo?: number; puntos?: Record<HouseId, number | null> }
+export interface PresencialV { id: string; num: number; titulo: string; icono: string; estado: 'bloqueada' | 'abierta'; clasificada?: boolean; runas?: boolean; timos?: boolean; quidditch?: boolean; unlock_at?: string; descripcion?: string; maximo?: number; puntos?: Record<HouseId, number | null> }
 export interface Campeon { casas: HouseId[]; puntos: number; empate: boolean; profes: string[] }
 export interface CopaV {
   now: string; granFinal: boolean; proclamado: boolean; final_at: string; inicio_at: string; simulado?: boolean;

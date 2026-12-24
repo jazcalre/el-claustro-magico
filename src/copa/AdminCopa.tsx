@@ -242,15 +242,19 @@ function Presenciales({ a, act }: { a: any; act: (b: any, ok: string) => Promise
     </>
   );
 }
-/** Pruebas con misión propia (I: runas, III: TIMOS): los puntos salen solos de su resultado oficial. */
+/** Pruebas con misión propia: los puntos salen solos de su resultado oficial. */
+const AUTO: Record<string, { sin: string; curso: string; desde: string; tab: string }> = {
+  p1: { sin: 'Ninguna casa resolvió el acertijo: no hay puntos.', curso: 'La ronda está en juego.', desde: 'la ronda oficial', tab: 'El misterio de las runas' },
+  p3: { sin: 'El examen terminó sin ganador: no hay puntos.', curso: 'El examen está en curso.', desde: 'el examen oficial', tab: 'Examen de los TIMOS' },
+  p2: { sin: 'El torneo terminó sin puntos para ninguna casa.', curso: 'El torneo está en juego o falta confirmar los puntos.', desde: 'la partida oficial', tab: 'Torneo de Quidditch' },
+};
 function PresAuto({ p }: { p: any }) {
-  const g = ORDEN.find(h => p.puntos[h] > 0);
-  const timos = p.id === 'p3';
+  const g = ORDEN.find(h => p.puntos[h] > 0), t = AUTO[p.id];
   return (
     <div className={'a-card pres-card' + (p.finalizada ? ' fin' : '')}>
-      <h2>Prueba {timos ? 'III' : 'I'} · {p.titulo}</h2>
-      <p>{g ? <><Gem house={g} size={12} /> <b>{HOUSE[g].name}</b> ganó {p.puntos[g]} puntos.</> : p.finalizada ? (timos ? 'El examen terminó sin ganador: no hay puntos.' : 'Ninguna casa resolvió el acertijo: no hay puntos.') : timos ? 'El examen está en curso.' : 'La ronda está en juego.'} {p.finalizada ? 'Prueba finalizada.' : ''}</p>
-      <p className="a-hint">Se carga sola desde {timos ? 'el examen oficial' : 'la ronda oficial'}. Para administrarla, entrá a la pestaña «{timos ? 'Examen de los TIMOS' : 'El misterio de las runas'}».</p>
+      <h2>Prueba {['I', 'II', 'III'][p.num - 1]} · {p.titulo}</h2>
+      <p>{g ? <><Gem house={g} size={12} /> <b>{HOUSE[g].name}</b> ganó {p.puntos[g]} puntos.</> : p.finalizada ? t.sin : t.curso} {p.finalizada ? 'Prueba finalizada.' : ''}</p>
+      <p className="a-hint">Se carga sola desde {t.desde}. Para administrarla, entrá a la pestaña «{t.tab}».</p>
     </div>
   );
 }

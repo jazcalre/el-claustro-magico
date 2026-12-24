@@ -61,7 +61,7 @@ function Sala({ p, fotos }: { p: PartidaP; fotos: Fotos }) {
   const js = p.participantes, con = js.filter(j => j.conectado).length, lis = js.filter(j => j.conectado && j.listo).length;
   const antes = useRef(lis);
   useEffect(() => { if (lis > antes.current) sonido.tone(880, 0.7, 0.07); antes.current = lis; }, [lis]);
-  return <div className="tt-centro"><span className="tt-k">Prueba III · El Torneo de las Cuatro Casas</span>
+  return <div className="tt-centro"><span className="tt-k">Prueba II · El Torneo de las Cuatro Casas</span>
     <h1>Examen extraordinario de los TIMOS</h1>
     <p>Abran El Claustro Mágico en su celular y toquen «Estoy preparado»</p>
     <ul className={'tt-sala' + (js.length > 5 ? ' dos' : '')}>{js.map(j => <li key={j.id} className={j.conectado && j.listo ? 'listo' : j.conectado ? 'con' : ''}><Retrato j={j} foto={fotos[j.id]} /><b>{j.nombre}</b><small>{!j.conectado ? 'Por llegar' : j.listo ? '✓ Preparado' : 'Conectado'}</small></li>)}</ul>

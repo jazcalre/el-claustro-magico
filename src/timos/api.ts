@@ -29,7 +29,7 @@ export interface PartidaP extends Base {
   puesto?: { puesto: number; total: number; quienes: (Jug & { puntos: number; aciertos: number })[] };
   premio?: { quien: Jug | null; casa: HouseId | null; puntos: number };
 }
-export interface VistaP { now: number; vinculada: boolean; codigo?: string; partida?: PartidaP | null; imagenes?: Record<string, string>; fotos?: Fotos }
+export interface VistaP { now: number; vinculada: boolean; quidditch?: boolean; codigo?: string; partida?: PartidaP | null; imagenes?: Record<string, string>; fotos?: Fotos }
 export type Banco = 'oficial' | 'ensayo' | 'desempate';
 export interface PregA { id: string; banco: Banco; materia: string; orden: number; enunciado: string; opciones: string[]; correcta: number; imagen: string | null }
 export interface VistaA {

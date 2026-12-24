@@ -78,7 +78,7 @@ npm run build:artifact  # un solo HTML para la vista previa en Claude → dist-a
 - La anfitriona honoraria y la sesión de administradora nunca reclaman: al escanear ven el modo prueba.
 - Front: `src/cromos/`. Admin: pestaña «Cromos Perdidos». Los QR descargados apuntan siempre a la web de producción.
 
-## Examen extraordinario de los TIMOS (Prueba III presencial)
+## Examen extraordinario de los TIMOS (Prueba II presencial)
 
 - `supabase/13-timos.sql` (solo agrega, necesita el 12): `timos_config`, `timos_preguntas` (banco oficial, de ensayo y de desempate), `timos_partidas` (una fila por examen, con `version`), `timos_respuestas` (una por profesor y pregunta), `timos_presencia` y `timos_pantallas`.
 - `api/_timos.ts`, atendido por `/api/ceremonia?timos=1` (el plan Hobby de Vercel admite 12 funciones y ya están todas). El cierre de cada pregunta, los puntajes, los títulos y el podio se derivan de las respuestas y de la hora del servidor; las preguntas futuras y las respuestas correctas nunca viajan antes de tiempo.
@@ -86,3 +86,12 @@ npm run build:artifact  # un solo HTML para la vista previa en Claude → dist-a
 - Pantallas: `/tv` (televisor, se vincula con un código desde el panel), el examen en los celulares se abre solo, y `/timos?como=s1` maneja un participante ficticio de un ensayo (requiere sesión de administradora).
 - Front: `src/timos/`. Admin: pestaña «Examen de los TIMOS» (Dirigir, Ensayo, Preguntas, Pantalla).
 - Portadas: `public/timos/`, generadas con `herramientas/timos/`.
+
+## Torneo de Quidditch (Prueba III presencial)
+
+- `supabase/14-quidditch.sql` (solo agrega, necesita el 13 para las pantallas vinculadas): `quidditch_config`, `quidditch_invitados`, `quidditch_partidas`, `quidditch_jugadores` y `quidditch_capturas` (clave primaria por Snitch: no se cuenta dos veces).
+- `api/_snitch.ts`: reglas puras compartidas por el celular y el servidor. El vuelo sale de la semilla, así todos persiguen las mismas Snitches y el servidor comprueba dónde estaba cada una al capturarla. `api/_quidditch.ts` va dentro de `/api/defensa?quidditch=1` por el tope de 12 funciones de Vercel.
+- El motor (`src/quidditch/motor.ts`) extiende el de Defensa sin modificarlo. La Snitch es un modelo propio generado por `herramientas/criaturas/snitch.js`.
+- Los 10 puntos no se cargan a mano: la Copa los deriva de la partida oficial confirmada. Los ensayos no pueden tener puntos (lo impide la base). Si gana un mago visitante o la anfitriona honoraria, ninguna casa suma.
+- Pantalla: las vinculadas en `/tv` muestran el torneo al abrir una sala; también `/quidditch/tv?k=CLAVE`. Admin: pestaña «Torneo de Quidditch».
+- Los identificadores de las pruebas no cambiaron (`p1` runas, `p3` TIMOS, `p2` Quidditch); el orden de la noche está en `ORDEN_PRUEBAS` (`api/_copa.ts`).

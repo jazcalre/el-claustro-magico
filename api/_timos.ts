@@ -1,4 +1,4 @@
-// Examen extraordinario de los TIMOS (Prueba III del Torneo): reglas puras + servidor. Ver supabase/13-timos.sql.
+// Examen extraordinario de los TIMOS (Prueba II del Torneo): reglas puras + servidor. Ver supabase/13-timos.sql.
 //
 // No es una ruta propia (Vercel Hobby permite 12 funciones): entra por /api/ceremonia?timos=1.
 //
@@ -13,6 +13,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { whoIs } from './_lib.js';
+import { quidditchEnPantalla } from './_quidditch.js';
 import { Casa, CASAS, cargar as cargarCopa, movimientos } from './_copa.js';
 
 /* ════ Reglas ════ */
@@ -438,6 +439,7 @@ export async function handleTimos(sb: SupabaseClient, method: string, headers: R
     const t = x.data as Pantalla, pre = /^\d{1,3}\/\d{1,3}$/.test(String(query.pre || '')) ? String(query.pre) : null;
     if (now - T(t.visto_at) > 4000 || (pre && pre !== t.precarga)) await uno(sb.from('timos_pantallas').update({ visto_at: at, ...(pre ? { precarga: pre } : {}) }).eq('id', t.id));
     if (!t.vinculada_at) return ok({ now, vinculada: false, codigo: t.codigo });
+    if (await quidditchEnPantalla(sb)) return ok({ now, vinculada: true, quidditch: true });   // la misma pantalla proyecta el torneo
     const p = d.ensayo || (d.cfg.habilitada_at ? d.oficial : null);
     const v: any = vistaPantalla(d, p, await cargarSala(sb, p), now);
     if (query.medios) {
@@ -599,7 +601,7 @@ export async function handleTimos(sb: SupabaseClient, method: string, headers: R
         const c = clasificar(g), w = c.filas.find(f => f.id === c.ganador);
         const ofi = p.tipo === 'oficial';
         if (ofi && await proclamada()) return bad('proclamada', 409);
-        // Un único cambio de estado define el premio: la Copa lee de acá los puntos de la Prueba III, así que no puede haber dos.
+        // Un único cambio de estado define el premio: la Copa lee de acá los puntos de la Prueba II, así que no puede haber dos.
         row = { estado: 'finalizada', fase: 'puntos', paso: 0, confirmada_at: at, ganador: c.ganador, resultado: { filas: c.filas, titulos: TITULOS.map(t => ({ k: t.k, ...honor(g, t.k) })) }, ...(ofi && w ? { casa_ganadora: w.casa, puntos: d.cfg.puntos } : {}) };
       }
     }

@@ -8,10 +8,10 @@ import { cerrarAudio, iniciarAudio, S, silenciar, vibrar } from './sonido';
 import './defensa.css';
 
 type Permisos = { camara: boolean; orientacion: boolean; tactil: boolean };
-const esIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const esIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /** Espera una lectura real del giroscopio (algunos Android tardan en mandar la primera). */
-function hayMovimiento(ms = 3000): Promise<boolean> {
+export function hayMovimiento(ms = 3000): Promise<boolean> {
   return new Promise(ok => {
     const f = (e: DeviceOrientationEvent) => { if (e.alpha != null || e.beta != null) { fin(); ok(true); } };
     const fin = () => { removeEventListener('deviceorientation', f); clearTimeout(t); };

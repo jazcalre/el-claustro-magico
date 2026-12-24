@@ -20,18 +20,23 @@ import { cromosGet, MisCromos } from './cromos/api';
 import { RunasMision } from './runas/Runas';
 import { TimosMision } from './timos/Timos';
 import { DefensaAviso } from './defensa/Aviso';
+import { QuidditchAviso } from './quidditch/Aviso';
 // Defensa contra las Artes Oscuras: se descarga aparte solo al entrar (Three.js no pesa en el resto del Claustro).
 const Defensa = lazy(() => import('./defensa/Defensa'));
 const DefensaTV = lazy(() => import('./defensa/TV'));
 // Examen de los TIMOS: la proyección y el ensayo como ficticio también van aparte.
 const TimosTV = lazy(() => import('./timos/TV'));
 const TimosFicticio = lazy(() => import('./timos/Timos'));
+// Torneo de Quidditch: usa el motor de Defensa y también va aparte.
+const Quidditch = lazy(() => import('./quidditch/Quidditch'));
+const QuidditchTV = lazy(() => import('./quidditch/TV'));
 const Cargando = () => <p style={{ font: '18px Georgia,serif', color: '#d9c79f', textAlign: 'center', marginTop: '40vh' }}>Preparando la defensa…</p>;
 
 const PATH = location.pathname.replace(/\/+$/, '');
 export default function Root() {
   if (PATH === '/tv' || PATH === '/timos') return <Suspense fallback={null}>{PATH === '/tv' ? <TimosTV /> : <><SvgDefs /><TimosFicticio /></>}</Suspense>;
   if (PATH === '/defensa' || PATH === '/defensa/tv') return <Suspense fallback={<Cargando />}>{PATH === '/defensa' ? <Defensa /> : <DefensaTV />}</Suspense>;
+  if (PATH === '/quidditch' || PATH === '/quidditch/tv') return <Suspense fallback={null}>{PATH === '/quidditch' ? <Quidditch /> : <QuidditchTV />}</Suspense>;
   return PATH === '/gran-comedor' ? <GranComedor /> : PATH === '/umbral' ? <Umbral /> : PATH === '/cromo' ? <CromoEscaneado /> : <App />;
 }
 
@@ -107,6 +112,7 @@ function App() {
     const [sec, a, b, c] = destino.split('/');
     setCartas(false); setStaff(false); setBig(false); setIntro(false);
     if (sec === 'umbral') { location.href = '/umbral'; return; }
+    if (destino === 'copa/quidditch') { location.href = '/quidditch'; return; }
     if (sec === 'diario') {
       set(st => ({ ...st, tab: 'diario' }));
       diaryUntil.current = 0;
@@ -288,6 +294,7 @@ function App() {
       <div key={admin ? 'admin' : s.stage} className="stage-fade">{view}</div>
       {REMOTE && !admin && mine && code.current && <BuhoMinisterial code={code.current} profs={s.profs} reduce={reduce} />}
       {REMOTE && !admin && mine && code.current && s.stage === 'app' && <DefensaAviso code={code.current} />}
+      {REMOTE && !admin && mine && code.current && s.stage === 'app' && <QuidditchAviso code={code.current} />}
       {REMOTE && !admin && mine && code.current && s.stage === 'app' && <RunasMision code={code.current} abrir={runasN} />}
       {REMOTE && !admin && mine && code.current && s.stage === 'app' && <TimosMision code={code.current} abrir={timosN} />}
       {!admin && __APP_ENV__ !== 'production' && <ProtoPanel s={s} set={set} onAdmin={openAdmin} />}

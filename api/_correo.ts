@@ -139,10 +139,15 @@ export function eventosSistema(d: Datos_, now: number): Evento[] {
   if (ru && now >= T(ru)) {
     out.push({ clave: `runas:${ru}`, t: T(ru), tipo: 'presencial', texto: 'desbloqueó una prueba presencial: «El misterio de las runas»', extracto: 'Reúnanse con su casa y esperen el pergamino.', destino: 'copa/runas', para: todos });
   }
-  // Examen extraordinario de los TIMOS (Prueba III): igual, solo al habilitarlo.
+  // Examen extraordinario de los TIMOS (Prueba II): igual, solo al habilitarlo.
   const ti = d.timos?.habilitada_at;
   if (ti && now >= T(ti)) {
     out.push({ clave: `timos:${ti}`, t: T(ti), tipo: 'presencial', texto: 'convocó al «Examen extraordinario de los TIMOS»', extracto: 'Entren a la sala de espera y avisen que están preparados.', destino: 'copa/timos', para: todos });
+  }
+  // Torneo de Quidditch (Prueba III): lo mismo.
+  const qu = d.quidditch?.habilitada_at;
+  if (qu && now >= T(qu)) {
+    out.push({ clave: `quidditch:${qu}`, t: T(qu), tipo: 'presencial', texto: 'convocó al «Torneo de Quidditch»', extracto: 'Preparen sus escobas: hay Snitches doradas sueltas en el Claustro.', destino: 'copa/quidditch', para: todos });
   }
   // El Umbral de Hogwarts (actividad presencial del 25/12): cuando llega la hora y la Dirección lo habilita.
   const u = d.umbral;
