@@ -37,7 +37,7 @@ export default function Root() {
   if (PATH === '/tv' || PATH === '/timos') return <Suspense fallback={null}>{PATH === '/tv' ? <TimosTV /> : <><SvgDefs /><TimosFicticio /></>}</Suspense>;
   if (PATH === '/defensa' || PATH === '/defensa/tv') return <Suspense fallback={<Cargando />}>{PATH === '/defensa' ? <Defensa /> : <DefensaTV />}</Suspense>;
   if (PATH === '/quidditch' || PATH === '/quidditch/tv') return <Suspense fallback={null}>{PATH === '/quidditch' ? <Quidditch /> : <QuidditchTV />}</Suspense>;
-  return PATH === '/gran-comedor' ? <GranComedor /> : PATH === '/umbral' ? <Umbral /> : PATH === '/cromo' ? <CromoEscaneado /> : <App />;
+  return PATH === '/gran-comedor' ? <GranComedor /> : PATH === '/ensayo' ? <GranComedor ensayo /> : PATH === '/umbral' ? <Umbral /> : PATH === '/cromo' ? <CromoEscaneado /> : <App />;
 }
 
 // En qué pantalla debería estar un invitado según lo que dice la base.

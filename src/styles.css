@@ -389,8 +389,8 @@ p{margin:0}
 /* ---------- Administración ---------- */
 .admin{max-width:820px;margin:0 auto;padding:calc(var(--sat) + 20px) 14px calc(var(--sab) + 40px);font:16px/1.45 var(--modern);min-height:100vh}
 .admin::before{content:"";position:fixed;inset:0;z-index:-1;background:#f6efe1}
-.admin h1{font:700 24px var(--modern)}
-.admin h2{font:700 18px var(--modern);margin-bottom:6px}
+.admin h1:not(:where(.cer-prev *)){font:700 24px var(--modern)}
+.admin h2:not(:where(.cer-prev *)){font:700 18px var(--modern);margin-bottom:6px}
 .admin.login{max-width:420px;display:flex;flex-direction:column;gap:12px;padding-top:15vh}
 .admin form{display:flex;flex-direction:column;gap:10px}
 .admin label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:#5a4636;margin-top:8px}

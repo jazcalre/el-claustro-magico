@@ -2,7 +2,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { HOUSE } from '../data';
 import { Crest } from '../ui/art';
-import { Fuegos, sonido } from '../copa/Ceremonia';
+import { Fuegos } from '../copa/Ceremonia';
+import { sonido } from '../copa/sonido';
 import { Fotos, Jug, LETRAS, miles, PartidaP, PreguntaP, useAhora } from './api';
 import { Retrato } from './Retrato';
 import './timos.css';
