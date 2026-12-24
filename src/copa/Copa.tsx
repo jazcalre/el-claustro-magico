@@ -196,8 +196,8 @@ function CopaHome({ v, me, profs, setOpen, onRules, onRunas }: CopaProps & { v: 
           <div key={p.id} className={'ms-card pres ' + p.estado}>
             <span className="ms-ico"><PruebaIcon name={p.icono} /></span>
             <div>
-              <b>Prueba {ROMAN[p.num - 1]} · {p.clasificada ? 'Clasificada' : p.titulo}</b>
-              {p.clasificada ? <p>La Dirección la revelará durante la fiesta</p> : p.estado === 'bloqueada' ? <p>Se desbloquea el 25 de diciembre</p> : <><p>{p.descripcion}</p><p className="ms-state">{p.runas ? `${p.maximo} puntos para la casa ganadora` : `Hasta ${p.maximo} puntos por casa`}</p></>}
+              <b>Prueba {ROMAN[p.num - 1]} · {p.titulo}</b>
+              {p.clasificada ? <p>La Dirección la habilitará durante la fiesta</p> : p.estado === 'bloqueada' ? <p>Se desbloquea el 25 de diciembre</p> : <><p>{p.descripcion}</p><p className="ms-state">{p.runas ? `${p.maximo} puntos para la casa ganadora` : `Hasta ${p.maximo} puntos por casa`}</p></>}
               {p.runas && onRunas && <button className="btn small primary" onClick={onRunas}>Abrir la misión</button>}
               {p.puntos && <p className="pres-pts">{ORDEN.map(h => <span key={h}><Gem house={h} size={12} /> {p.puntos![h] ?? '–'}</span>)}</p>}
             </div>

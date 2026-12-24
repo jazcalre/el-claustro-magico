@@ -390,8 +390,8 @@ export function vistaProfesor(d: Datos_, now: number, profId: string | undefined
 
   const presAbiertas = now >= T(d.cfg.final_at);
   const presenciales = d.presenciales.map(p => p.id === 'p1' && d.runas && !d.runas.habilitada_at && !procl
-    // Oculta hasta que la Dirección la habilite: no viaja ni el nombre.
-    ? { id: p.id, num: p.num, titulo: '', icono: p.icono, estado: 'bloqueada', clasificada: true }
+    // Hasta que la Dirección la habilite se ve solo el nombre (pedido de Jaz): ni consigna ni acceso.
+    ? { id: p.id, num: p.num, titulo: p.titulo, icono: p.icono, estado: 'bloqueada', clasificada: true }
     : {
     id: p.id, num: p.num, titulo: p.titulo, icono: p.icono,
     ...(presAbiertas || (p.id === 'p1' && d.runas) ? { estado: 'abierta', descripcion: p.descripcion, maximo: p.maximo } : { estado: 'bloqueada', unlock_at: d.cfg.final_at }),
