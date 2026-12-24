@@ -77,3 +77,12 @@ npm run build:artifact  # un solo HTML para la vista previa en Claude → dist-a
 - El primer descubrimiento fija `desbloqueada_at`: recién ahí la misión viaja a los celulares (solo el contador), con aviso en la Correspondencia y punto rojo en «Copa».
 - La anfitriona honoraria y la sesión de administradora nunca reclaman: al escanear ven el modo prueba.
 - Front: `src/cromos/`. Admin: pestaña «Cromos Perdidos». Los QR descargados apuntan siempre a la web de producción.
+
+## Examen extraordinario de los TIMOS (Prueba III presencial)
+
+- `supabase/13-timos.sql` (solo agrega, necesita el 12): `timos_config`, `timos_preguntas` (banco oficial, de ensayo y de desempate), `timos_partidas` (una fila por examen, con `version`), `timos_respuestas` (una por profesor y pregunta), `timos_presencia` y `timos_pantallas`.
+- `api/_timos.ts`, atendido por `/api/ceremonia?timos=1` (el plan Hobby de Vercel admite 12 funciones y ya están todas). El cierre de cada pregunta, los puntajes, los títulos y el podio se derivan de las respuestas y de la hora del servidor; las preguntas futuras y las respuestas correctas nunca viajan antes de tiempo.
+- Los 10 puntos son un movimiento derivado de la partida oficial confirmada en `api/_copa.ts` (`pruebaTimos`): no hay sumas dobles y anular los revierte solo. Un ensayo no puede acreditar puntos (restricción en la base).
+- Pantallas: `/tv` (televisor, se vincula con un código desde el panel), el examen en los celulares se abre solo, y `/timos?como=s1` maneja un participante ficticio de un ensayo (requiere sesión de administradora).
+- Front: `src/timos/`. Admin: pestaña «Examen de los TIMOS» (Dirigir, Ensayo, Preguntas, Pantalla).
+- Portadas: `public/timos/`, generadas con `herramientas/timos/`.
