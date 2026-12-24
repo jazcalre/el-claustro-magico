@@ -18,14 +18,19 @@ import { Carta, Correo, enfocar, fetchCorreo, leer, leerTodas, ponerBadge, renov
 import { CromoEscaneado } from './cromos/Cromo';
 import { cromosGet, MisCromos } from './cromos/api';
 import { RunasMision } from './runas/Runas';
+import { TimosMision } from './timos/Timos';
 import { DefensaAviso } from './defensa/Aviso';
 // Defensa contra las Artes Oscuras: se descarga aparte solo al entrar (Three.js no pesa en el resto del Claustro).
 const Defensa = lazy(() => import('./defensa/Defensa'));
 const DefensaTV = lazy(() => import('./defensa/TV'));
+// Examen de los TIMOS: la proyección y el ensayo como ficticio también van aparte.
+const TimosTV = lazy(() => import('./timos/TV'));
+const TimosFicticio = lazy(() => import('./timos/Timos'));
 const Cargando = () => <p style={{ font: '18px Georgia,serif', color: '#d9c79f', textAlign: 'center', marginTop: '40vh' }}>Preparando la defensa…</p>;
 
 const PATH = location.pathname.replace(/\/+$/, '');
 export default function Root() {
+  if (PATH === '/tv' || PATH === '/timos') return <Suspense fallback={null}>{PATH === '/tv' ? <TimosTV /> : <><SvgDefs /><TimosFicticio /></>}</Suspense>;
   if (PATH === '/defensa' || PATH === '/defensa/tv') return <Suspense fallback={<Cargando />}>{PATH === '/defensa' ? <Defensa /> : <DefensaTV />}</Suspense>;
   return PATH === '/gran-comedor' ? <GranComedor /> : PATH === '/umbral' ? <Umbral /> : PATH === '/cromo' ? <CromoEscaneado /> : <App />;
 }
@@ -76,6 +81,7 @@ function App() {
   const [cartas, setCartas] = useState(false);
   const [copaN, setCopaN] = useState(0);
   const [runasN, setRunasN] = useState(0);   // cada cambio abre la misión de las runas
+  const [timosN, setTimosN] = useState(0);   // ídem con el examen de los TIMOS
   const ir = useRef<string | null>(null);
   const refreshCorreo = async () => {
     if (!REMOTE || !code.current) return;
@@ -107,7 +113,8 @@ function App() {
       refreshDiary().then(() => a && enfocar(a, b));
     } else if (sec === 'copa') {
       if (a === 'runas') setRunasN(n => n + 1);
-      setCopaOpen(a === 'runas' ? undefined : a || undefined);
+      if (a === 'timos') setTimosN(n => n + 1);
+      setCopaOpen(a === 'runas' || a === 'timos' ? undefined : a || undefined);
       setCopaN(n => n + 1);   // vuelve a consultar la Copa para traer lo último
       set(st => ({ ...st, tab: 'copa' }));
       if (b) enfocar(b, c);
@@ -250,7 +257,7 @@ function App() {
           } : undefined}
           onOficial={enlace => { setCopaOpen(enlace.split('/')[1]); set(st => ({ ...st, tab: 'copa' })); }} />
       : s.tab === 'copa'
-        ? (REMOTE ? <Copa key={copaN} code={code.current} me={me} profs={s.profs} open={copaOpen} setOpen={setCopaOpen} notice={setNotice} onRunas={() => setRunasN(n => n + 1)} onCromosVisto={() => setCromos(c => c && { ...c, nueva: false })} /> : <main className="copa"><p className="info">La Copa de las Casas funciona con la base real del Claustro.</p></main>)
+        ? (REMOTE ? <Copa key={copaN} code={code.current} me={me} profs={s.profs} open={copaOpen} setOpen={setCopaOpen} notice={setNotice} onRunas={() => setRunasN(n => n + 1)} onTimos={() => setTimosN(n => n + 1)} onCromosVisto={() => setCromos(c => c && { ...c, nueva: false })} /> : <main className="copa"><p className="info">La Copa de las Casas funciona con la base real del Claustro.</p></main>)
       : s.tab === 'perfil'
         ? <Profile me={me} cromos={cromos} reduce={s.reduce} onReduce={b => set(st => ({ ...st, reduce: b }))} onPhoto={async photo => {
           if (REMOTE) await uploadPhoto('selfie', me.id, photo, code.current);
@@ -282,6 +289,7 @@ function App() {
       {REMOTE && !admin && mine && code.current && <BuhoMinisterial code={code.current} profs={s.profs} reduce={reduce} />}
       {REMOTE && !admin && mine && code.current && s.stage === 'app' && <DefensaAviso code={code.current} />}
       {REMOTE && !admin && mine && code.current && s.stage === 'app' && <RunasMision code={code.current} abrir={runasN} />}
+      {REMOTE && !admin && mine && code.current && s.stage === 'app' && <TimosMision code={code.current} abrir={timosN} />}
       {!admin && __APP_ENV__ !== 'production' && <ProtoPanel s={s} set={set} onAdmin={openAdmin} />}
       {notice && !admin && <div className="toast" role="status">{notice}</div>}
       {__APP_ENV__ === 'preview' && <div className="env-badge" aria-hidden="true">Versión de prueba</div>}

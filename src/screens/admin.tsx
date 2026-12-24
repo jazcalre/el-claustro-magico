@@ -9,9 +9,10 @@ import { AdminBuho } from '../buho/AdminBuho';
 import { AdminLegado } from '../legado/AdminLegado';
 import { AdminCromos } from '../cromos/AdminCromos';
 import { AdminRunas } from '../runas/AdminRunas';
+import { AdminTimos } from '../timos/AdminTimos';
 import { AdminDefensa } from '../defensa/AdminDefensa';
 
-type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar' | 'copa' | 'buho' | 'legado' | 'defensa' | 'cromos' | 'runas';
+type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar' | 'copa' | 'buho' | 'legado' | 'defensa' | 'cromos' | 'runas' | 'timos';
 const ST: Record<Status, string> = { pendiente: 'Pendiente', confirmado: 'Confirmado', rechazado: 'No asistirá' };
 const HOUSE_BY_NAME: Record<string, HouseId> = { gryffindor: 'gryffindor', slytherin: 'slytherin', ravenclaw: 'ravenclaw', hufflepuff: 'hufflepuff' };
 const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
@@ -133,7 +134,7 @@ export function Admin({ s, set, onExit, initialTab }: { s: State; set: (f: (s: S
         <div><b>{s.profs.filter(p => p.photo).length}/{s.profs.filter(p => p.portrait).length}</b><span>selfies / cromos</span></div>
       </div>
       <nav className="a-tabs">
-        {([['perfiles', 'Profesores'], ['copa', 'Copa de las Casas'], ['buho', 'Llegada del Búho Ministerial'], ['fotos', 'Selfies y cromos'], ['carga', 'Carga rápida'], ['diario', 'Diario'], ['exportar', 'Exportar'], ['legado', 'El Legado Mágico'], ['defensa', 'Defensa contra las Artes Oscuras'], ['cromos', 'Cromos Perdidos'], ['runas', 'El misterio de las runas']] as [T, string][]).map(([t, l]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{l}</button>)}
+        {([['perfiles', 'Profesores'], ['copa', 'Copa de las Casas'], ['buho', 'Llegada del Búho Ministerial'], ['fotos', 'Selfies y cromos'], ['carga', 'Carga rápida'], ['diario', 'Diario'], ['exportar', 'Exportar'], ['legado', 'El Legado Mágico'], ['defensa', 'Defensa contra las Artes Oscuras'], ['cromos', 'Cromos Perdidos'], ['runas', 'El misterio de las runas'], ['timos', 'Examen de los TIMOS']] as [T, string][]).map(([t, l]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{l}</button>)}
       </nav>
       {dupLabels.length > 0 && <p className="error left" role="alert">Hay etiquetas repetidas: {dupLabels.join(', ')}. Cada profesor debería tener una cátedra distinta.</p>}
 
@@ -231,6 +232,7 @@ export function Admin({ s, set, onExit, initialTab }: { s: State; set: (f: (s: S
       {tab === 'defensa' && (REMOTE ? <AdminDefensa /> : <p className="info">Defensa contra las Artes Oscuras necesita la base real.</p>)}
       {tab === 'cromos' && (REMOTE ? <AdminCromos profs={s.profs} /> : <p className="info">Los Cromos Perdidos necesitan la base real.</p>)}
       {tab === 'runas' && (REMOTE ? <AdminRunas /> : <p className="info">El misterio de las runas necesita la base real.</p>)}
+      {tab === 'timos' && (REMOTE ? <AdminTimos /> : <p className="info">El examen necesita la base real.</p>)}
       {tab === 'carga' && <BulkLoad s={s} upd={upd} />}
       {tab === 'copa' && (REMOTE ? <AdminCopa profs={s.profs} initial={initialTab} /> : <p className="info">La Copa de las Casas necesita la base real.</p>)}
 

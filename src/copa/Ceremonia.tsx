@@ -39,7 +39,7 @@ class Sonido {
     n.forEach(([f, at]) => { this.tone(f, 0.9, 0.13, 'square', at); this.tone(f / 2, 0.9, 0.08, 'triangle', at); });
   }
 }
-const sonido = new Sonido();
+export const sonido = new Sonido();
 
 /* ── Pantalla del proyector ── */
 export function GranComedor() {
@@ -187,7 +187,7 @@ function Campeon({ c }: { c: NonNullable<Cer['campeon']> }) {
   );
 }
 
-function Fuegos({ colores }: { colores: string[] }) {
+export function Fuegos({ colores }: { colores: string[] }) {
   const cv = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = cv.current!; const x = el.getContext('2d')!;

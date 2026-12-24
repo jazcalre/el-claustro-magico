@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 import {
-  CASAS, Campo, Casa, cargar, campeon, compiten, conteo, estadoDe, firmar, mediaDe, movimientos, secretasAbiertas, totales, validar, vistaProfesor,
+  CASAS, Campo, Casa, cargar, campeon, compiten, conteo, estadoDe, firmar, mediaDe, movimientos, secretasAbiertas, totales, validar, vistaProfesor, timosEnJuego,
 } from './_copa.js';
 import { notificar, retirar } from './_correo.js';
 
@@ -64,7 +64,7 @@ async function vistaAdmin(sb: SupabaseClient, now: number) {
   });
   const json = {
     now: new Date(now).toISOString(), cfg: d.cfg, misiones, secretas: d.secretas, presenciales: d.presenciales,
-    pruebaAutomatica: d.runas?.oficial_id ? 'p1' : null, ajustes: d.ajustes, profs: d.profs, movimientos: movs, totales: tot, campeon: campeon(d, tot.casas),
+    pruebasAutomaticas: [...(d.runas?.oficial_id ? ['p1'] : []), ...(timosEnJuego(d.timos) ? ['p3'] : [])], ajustes: d.ajustes, profs: d.profs, movimientos: movs, totales: tot, campeon: campeon(d, tot.casas),
     compiten: compiten(d).map(p => p.id),
   };
   return firmar(sb, json);
@@ -326,6 +326,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     const p = d.presenciales.find(x => x.id === String(body.id || ''));
     if (!p) return bad('prueba_invalida');
     if (p.id === 'p1' && d.runas?.oficial_id) return bad('prueba_automatica');   // sus puntos salen de la ronda de las runas
+    if (p.id === 'p3' && timosEnJuego(d.timos)) return bad('prueba_automatica');
     const maximo = Math.round(Number(body.maximo ?? p.maximo));
     if (!Number.isFinite(maximo) || maximo < 0 || maximo > 1000) return bad('maximo_invalido');
     const puntos: Record<string, number | null> = {};

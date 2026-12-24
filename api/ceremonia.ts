@@ -3,10 +3,12 @@
 //  GET ?k=<clave del proyector>  → escena activa y hora del servidor. Los puntajes solo viajan cuando la escena
 //                                  es la revelación o la proclamación (nunca antes).
 //  GET (sesión de la Dirección)  → lo mismo, más el estado de conexión del proyector y de las pruebas.
+//  ?timos=1                      → Examen de los TIMOS (api/_timos.ts): comparte esta función porque Vercel Hobby admite 12.
 //  POST (solo Dirección)         → { accion: 'escena', escena, cuenta_seg? } | { accion: 'sonido', sonido }
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 import { cargar, campeon, movimientos, totales } from './_copa.js';
+import { handleTimos } from './_timos.js';
 
 const ESCENAS = ['bienvenida', 'custodia', 'cuenta', 'revelacion', 'campeon'];
 const REVELAN = ['cuenta', 'revelacion', 'campeon'];
@@ -75,11 +77,12 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
+  const timos = !!req.query?.timos;
   try {
-    const out = await handle(makeClient(), req.method, req.headers || {}, parseBody(req), req.query || {});
+    const out = await (timos ? handleTimos : handle)(makeClient(), req.method, req.headers || {}, parseBody(req), req.query || {});
     res.status(out.status).json(out.json);
   } catch (e: any) {
-    console.error('ceremonia', e?.message || e);
+    console.error(timos ? 'timos' : 'ceremonia', e?.message || e);
     res.status(500).json({ error: errorCode(e) });
   }
 }
