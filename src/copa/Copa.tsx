@@ -71,7 +71,7 @@ function Contador({ c }: { c: { hechas: number; total: number } }) {
 }
 
 /* ── Pantalla principal ── */
-export interface CopaProps { code?: string; me: Prof; profs: Prof[]; open?: string; setOpen: (v?: string) => void; notice: (t: string) => void; query?: string; preview?: boolean; onCromosVisto?: () => void }
+export interface CopaProps { code?: string; me: Prof; profs: Prof[]; open?: string; setOpen: (v?: string) => void; notice: (t: string) => void; query?: string; preview?: boolean; onCromosVisto?: () => void; onRunas?: () => void }
 export function Copa(props: CopaProps) {
   const { code, open, setOpen, query = '' } = props;
   const [v, setV] = useState<CopaV>();
@@ -103,7 +103,7 @@ export function Copa(props: CopaProps) {
   );
 }
 
-function CopaHome({ v, me, profs, setOpen, onRules }: CopaProps & { v: CopaV; onRules: () => void }) {
+function CopaHome({ v, me, profs, setOpen, onRules, onRunas }: CopaProps & { v: CopaV; onRules: () => void }) {
   const yo = v.yo;
   const camp = v.campeon;
   return (
@@ -197,7 +197,8 @@ function CopaHome({ v, me, profs, setOpen, onRules }: CopaProps & { v: CopaV; on
             <span className="ms-ico"><PruebaIcon name={p.icono} /></span>
             <div>
               <b>Prueba {ROMAN[p.num - 1]} · {p.titulo}</b>
-              {p.estado === 'bloqueada' ? <p>Se desbloquea el 25 de diciembre</p> : <><p>{p.descripcion}</p><p className="ms-state">Hasta {p.maximo} puntos por casa</p></>}
+              {p.clasificada ? <p>La Dirección la habilitará durante la fiesta</p> : p.estado === 'bloqueada' ? <p>Se desbloquea el 25 de diciembre</p> : <><p>{p.descripcion}</p><p className="ms-state">{p.runas ? `${p.maximo} puntos para la casa ganadora` : `Hasta ${p.maximo} puntos por casa`}</p></>}
+              {p.runas && onRunas && <button className="btn small primary" onClick={onRunas}>Abrir la misión</button>}
               {p.puntos && <p className="pres-pts">{ORDEN.map(h => <span key={h}><Gem house={h} size={12} /> {p.puntos![h] ?? '–'}</span>)}</p>}
             </div>
             {p.estado === 'bloqueada' && <Lock />}
@@ -243,7 +244,7 @@ export function Reglamento({ onClose }: { onClose: () => void }) {
             <li>Los me gusta, los comentarios y las publicaciones del Diario no suman puntos.</li>
             <li>Las entregas quedan bajo custodia hasta que abre la votación: nadie las ve antes.</li>
             <li>La Dirección participa de forma honorífica: sus ejemplos no compiten.</li>
-            <li>El 25 de diciembre las puntuaciones quedan bajo custodia hasta la ceremonia de premiación, y se suman las tres pruebas presenciales (hasta 80 puntos por casa).</li>
+            <li>El 25 de diciembre las puntuaciones quedan bajo custodia hasta la ceremonia de premiación, y se suman las tres pruebas presenciales (hasta 70 puntos por casa).</li>
           </ul>
         </div>
       </div>

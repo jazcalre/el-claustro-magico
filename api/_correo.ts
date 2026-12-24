@@ -134,6 +134,11 @@ export function eventosSistema(d: Datos_, now: number): Evento[] {
   if (k && now >= T(k)) {
     out.push({ clave: `cromos:${k}`, t: T(k), tipo: 'mision', texto: 'desclasificó una misión secreta: «Los Cromos Perdidos»', extracto: 'Diez antiguos cromos mágicos han sido dispersados por Hogwarts.', destino: 'copa/cromos', para: todos });
   }
+  // El misterio de las runas (Prueba I): cuando la Dirección la habilita. Los ensayos no avisan a nadie.
+  const ru = d.runas?.habilitada_at;
+  if (ru && now >= T(ru)) {
+    out.push({ clave: `runas:${ru}`, t: T(ru), tipo: 'presencial', texto: 'desbloqueó una prueba presencial: «El misterio de las runas»', extracto: 'Reúnanse con su casa y esperen el pergamino.', destino: 'copa/runas', para: todos });
+  }
   // El Umbral de Hogwarts (actividad presencial del 25/12): cuando llega la hora y la Dirección lo habilita.
   const u = d.umbral;
   if (u && u.habilitada && now >= T(u.abre_at)) {

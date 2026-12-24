@@ -17,6 +17,7 @@ import { Campana, Correspondencia } from './correo/Correspondencia';
 import { Carta, Correo, enfocar, fetchCorreo, leer, leerTodas, ponerBadge, renovarAvisos } from './correo/api';
 import { CromoEscaneado } from './cromos/Cromo';
 import { cromosGet, MisCromos } from './cromos/api';
+import { RunasMision } from './runas/Runas';
 import { DefensaAviso } from './defensa/Aviso';
 // Defensa contra las Artes Oscuras: se descarga aparte solo al entrar (Three.js no pesa en el resto del Claustro).
 const Defensa = lazy(() => import('./defensa/Defensa'));
@@ -74,6 +75,7 @@ function App() {
   const [correo, setCorreo] = useState<Correo>({ items: [], noLeidas: 0, vapid: null });
   const [cartas, setCartas] = useState(false);
   const [copaN, setCopaN] = useState(0);
+  const [runasN, setRunasN] = useState(0);   // cada cambio abre la misión de las runas
   const ir = useRef<string | null>(null);
   const refreshCorreo = async () => {
     if (!REMOTE || !code.current) return;
@@ -104,7 +106,8 @@ function App() {
       diaryUntil.current = 0;
       refreshDiary().then(() => a && enfocar(a, b));
     } else if (sec === 'copa') {
-      setCopaOpen(a === 'secreta' ? 'secreta' : a || undefined);
+      if (a === 'runas') setRunasN(n => n + 1);
+      setCopaOpen(a === 'runas' ? undefined : a || undefined);
       setCopaN(n => n + 1);   // vuelve a consultar la Copa para traer lo último
       set(st => ({ ...st, tab: 'copa' }));
       if (b) enfocar(b, c);
@@ -247,7 +250,7 @@ function App() {
           } : undefined}
           onOficial={enlace => { setCopaOpen(enlace.split('/')[1]); set(st => ({ ...st, tab: 'copa' })); }} />
       : s.tab === 'copa'
-        ? (REMOTE ? <Copa key={copaN} code={code.current} me={me} profs={s.profs} open={copaOpen} setOpen={setCopaOpen} notice={setNotice} onCromosVisto={() => setCromos(c => c && { ...c, nueva: false })} /> : <main className="copa"><p className="info">La Copa de las Casas funciona con la base real del Claustro.</p></main>)
+        ? (REMOTE ? <Copa key={copaN} code={code.current} me={me} profs={s.profs} open={copaOpen} setOpen={setCopaOpen} notice={setNotice} onRunas={() => setRunasN(n => n + 1)} onCromosVisto={() => setCromos(c => c && { ...c, nueva: false })} /> : <main className="copa"><p className="info">La Copa de las Casas funciona con la base real del Claustro.</p></main>)
       : s.tab === 'perfil'
         ? <Profile me={me} cromos={cromos} reduce={s.reduce} onReduce={b => set(st => ({ ...st, reduce: b }))} onPhoto={async photo => {
           if (REMOTE) await uploadPhoto('selfie', me.id, photo, code.current);
@@ -278,6 +281,7 @@ function App() {
       <div key={admin ? 'admin' : s.stage} className="stage-fade">{view}</div>
       {REMOTE && !admin && mine && code.current && <BuhoMinisterial code={code.current} profs={s.profs} reduce={reduce} />}
       {REMOTE && !admin && mine && code.current && s.stage === 'app' && <DefensaAviso code={code.current} />}
+      {REMOTE && !admin && mine && code.current && s.stage === 'app' && <RunasMision code={code.current} abrir={runasN} />}
       {!admin && __APP_ENV__ !== 'production' && <ProtoPanel s={s} set={set} onAdmin={openAdmin} />}
       {notice && !admin && <div className="toast" role="status">{notice}</div>}
       {__APP_ENV__ === 'preview' && <div className="env-badge" aria-hidden="true">Versión de prueba</div>}
