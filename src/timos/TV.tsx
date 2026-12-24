@@ -1,6 +1,6 @@
 // /tv — pantalla de proyección del Examen de los TIMOS. Muestra un código; la Dirección la vincula desde su celular.
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { sonido } from '../copa/Ceremonia';
+import { sonido } from '../copa/sonido';
 import { Fotos, registrarPantalla, TimosError, useDespierta, useVivo, verPantalla, VistaP } from './api';
 import { Centro, Escena, Lienzo, Medios } from './Escena';
 

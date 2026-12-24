@@ -95,3 +95,12 @@ npm run build:artifact  # un solo HTML para la vista previa en Claude → dist-a
 - Los 10 puntos no se cargan a mano: la Copa los deriva de la partida oficial confirmada. Los ensayos no pueden tener puntos (lo impide la base). Si gana un mago visitante o la anfitriona honoraria, ninguna casa suma.
 - Pantalla: las vinculadas en `/tv` muestran el torneo al abrir una sala; también `/quidditch/tv?k=CLAVE`. Admin: pestaña «Torneo de Quidditch».
 - Los identificadores de las pruebas no cambiaron (`p1` runas, `p3` TIMOS, `p2` Quidditch); el orden de la noche está en `ORDEN_PRUEBAS` (`api/_copa.ts`).
+
+## Ceremonia final de la Copa
+
+- `supabase/15-ceremonia.sql` (solo agrega, necesita el 14): `ceremonia_estado`, con una fila para la pantalla oficial y otra para el ensayo. Sin este SQL la ceremonia de cinco escenas sigue funcionando como antes.
+- Todo pasa por `/api/ceremonia` (tope de 12 funciones); el estado, la galería, los cromos y el cálculo de las distinciones están en `api/_ceremonia.ts`. Las distinciones se calculan de los resultados oficiales confirmados y no suman puntos.
+- Pantallas: `/gran-comedor?k=CLAVE` (oficial) y `/ensayo?k=CLAVE` (prueba, con datos ficticios). Son de solo lectura y solo reciben un ganador o un puntaje después de revelarse. El ensayo solo escribe en su propia fila.
+- Recuerdos: las fotografías del Diario Encantado (el álbum de Google Fotos es de solo subida y no se puede leer).
+- Cromos animados: los GIF cargados en Administración → Fotos. Si falta uno, aparece el escudo de la casa y el panel avisa.
+- Admin: Copa de las Casas → Ceremonia (`src/copa/ControlCeremonia.tsx`).

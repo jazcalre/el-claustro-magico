@@ -4,7 +4,7 @@ import { HOUSE, HouseId, Prof } from '../data';
 import { Campo, Datos, TipoCampo, call, copaPost, fmtCorta, fromLocalInput, subirArchivo, toLocalInput } from './api';
 import { CopaDefs, Gem, ORDEN } from './art';
 import { Copa, Ficha, FormularioMision } from './Copa';
-import { CeremoniaControl } from './Ceremonia';
+import { CeremoniaControl } from './ControlCeremonia';
 import { UmbralControl } from '../umbral/AdminUmbral';
 
 type Sub = 'resumen' | 'misiones' | 'secretas' | 'presenciales' | 'puntos' | 'umbral' | 'ceremonia' | 'vista';
