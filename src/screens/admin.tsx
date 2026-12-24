@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { adminFetch, adminSignIn, adminSignOut, applyPhotos, deletePhoto, deletePost, fetchDiary, googleCall, downloadFrom, fetchPhotos, isAdmin, mergeProfs, queueAdminUpdate, REMOTE, uploadPhoto } from '../remote';
+import { adminFetch, adminSignIn, adminSignOut, applyPhotos, deletePhoto, deletePost, fetchDiary, downloadFrom, fetchPhotos, isAdmin, mergeProfs, queueAdminUpdate, REMOTE, uploadPhoto } from '../remote';
 import { DEFAULT_FOCUS, FRAME_NAMES, HAT_ANSWERS, HOUSE, HouseId, LABELS, Post, Prof, SIL_NAMES, Status } from '../data';
 import { shrinkImage, State } from '../store';
 import { Avatar, ProfFrame } from '../ui/avatar';
@@ -12,8 +12,9 @@ import { AdminRunas } from '../runas/AdminRunas';
 import { AdminTimos } from '../timos/AdminTimos';
 import { AdminQuidditch } from '../quidditch/AdminQuidditch';
 import { AdminDefensa } from '../defensa/AdminDefensa';
+import { AdminGoogle } from './AdminGoogle';
 
-type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar' | 'copa' | 'buho' | 'legado' | 'defensa' | 'cromos' | 'runas' | 'timos' | 'quidditch';
+type T = 'perfiles' | 'fotos' | 'carga' | 'diario' | 'exportar' | 'copa' | 'buho' | 'legado' | 'defensa' | 'cromos' | 'runas' | 'timos' | 'quidditch' | 'google';
 const ST: Record<Status, string> = { pendiente: 'Pendiente', confirmado: 'Confirmado', rechazado: 'No asistirá' };
 const HOUSE_BY_NAME: Record<string, HouseId> = { gryffindor: 'gryffindor', slytherin: 'slytherin', ravenclaw: 'ravenclaw', hufflepuff: 'hufflepuff' };
 const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
@@ -22,7 +23,7 @@ export function Admin({ s, set, onExit, initialTab }: { s: State; set: (f: (s: S
   const [ok, setOk] = useState(false);
   const [pw, setPw] = useState('');
   const [bad, setBad] = useState(false);
-  const [tab, setTab] = useState<T>(initialTab ? 'copa' : 'perfiles');
+  const [tab, setTab] = useState<T>(initialTab ? 'copa' : location.hash.startsWith('#admin-google') ? 'google' : 'perfiles');
   const [del, setDel] = useState<string>();
   const [open, setOpen] = useState<string>();
   const [email, setEmail] = useState('');
@@ -135,7 +136,7 @@ export function Admin({ s, set, onExit, initialTab }: { s: State; set: (f: (s: S
         <div><b>{s.profs.filter(p => p.photo).length}/{s.profs.filter(p => p.portrait).length}</b><span>selfies / cromos</span></div>
       </div>
       <nav className="a-tabs">
-        {([['perfiles', 'Profesores'], ['copa', 'Copa de las Casas'], ['buho', 'Llegada del Búho Ministerial'], ['fotos', 'Selfies y cromos'], ['carga', 'Carga rápida'], ['diario', 'Diario'], ['exportar', 'Exportar'], ['legado', 'El Legado Mágico'], ['defensa', 'Defensa contra las Artes Oscuras'], ['cromos', 'Cromos Perdidos'], ['runas', 'El misterio de las runas'], ['timos', 'Examen de los TIMOS'], ['quidditch', 'Torneo de Quidditch']] as [T, string][]).map(([t, l]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{l}</button>)}
+        {([['perfiles', 'Profesores'], ['copa', 'Copa de las Casas'], ['buho', 'Llegada del Búho Ministerial'], ['fotos', 'Selfies y cromos'], ['carga', 'Carga rápida'], ['diario', 'Diario'], ['google', 'Google Fotos'], ['exportar', 'Exportar'], ['legado', 'El Legado Mágico'], ['defensa', 'Defensa contra las Artes Oscuras'], ['cromos', 'Cromos Perdidos'], ['runas', 'El misterio de las runas'], ['timos', 'Examen de los TIMOS'], ['quidditch', 'Torneo de Quidditch']] as [T, string][]).map(([t, l]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{l}</button>)}
       </nav>
       {dupLabels.length > 0 && <p className="error left" role="alert">Hay etiquetas repetidas: {dupLabels.join(', ')}. Cada profesor debería tener una cátedra distinta.</p>}
 
@@ -238,9 +239,9 @@ export function Admin({ s, set, onExit, initialTab }: { s: State; set: (f: (s: S
       {tab === 'carga' && <BulkLoad s={s} upd={upd} />}
       {tab === 'copa' && (REMOTE ? <AdminCopa profs={s.profs} initial={initialTab} /> : <p className="info">La Copa de las Casas necesita la base real.</p>)}
 
+      {tab === 'google' && (REMOTE ? <AdminGoogle /> : <p className="info">Google Fotos necesita la base real.</p>)}
       {tab === 'diario' && (
         <section className="a-list">
-          {REMOTE && <GooglePanel />}
           {REMOTE && s.posts.length === 0 && <p className="info">Todavía no hay publicaciones en el Diario.</p>}
           {[...s.posts].sort((a, b) => b.t - a.t).map((post: Post) => (
             <div key={post.id} className="a-card a-post">
@@ -320,66 +321,5 @@ function BulkLoad({ s, upd }: { s: State; upd: (id: string, p: Partial<Prof>) =>
         {!REMOTE && <p className="proto-note">Con Supabase, esta misma carga se guardará en la tabla de profesores para todos los invitados.</p>}
       </div>
     </section>
-  );
-}
-
-/* Conexión con Google Fotos: las fotos y videos del Diario se suman solos al álbum. */
-function GooglePanel() {
-  const [st, setSt] = useState<{ configurado: boolean; conectado: boolean; album: string; redirect: string }>();
-  const [msg, setMsg] = useState<{ ok: boolean; t: string }>();
-  const [busy, setBusy] = useState(false);
-  const refresh = () => googleCall('estado').then(setSt, (e: Error) => setMsg({ ok: false, t: e.message }));
-  useEffect(() => {
-    refresh();
-    const m = /^#admin-google-(\w[\w-]*)/.exec(location.hash);
-    if (m) {
-      const t: Record<string, { ok: boolean; t: string }> = {
-        ok: { ok: true, t: 'Google Fotos conectado. Se creó el álbum «El Claustro Mágico».' },
-        cancelado: { ok: false, t: 'Se canceló la autorización en Google.' },
-        vencido: { ok: false, t: 'La autorización tardó demasiado. Probá de nuevo.' },
-        'sin-permiso': { ok: false, t: 'Google no entregó el permiso permanente. Probá de nuevo desde «Conectar».' },
-        error: { ok: false, t: 'Algo falló al conectar con Google. Revisá las claves en Vercel y la dirección autorizada.' },
-        'error-clave': { ok: false, t: 'Google rechazó las claves: revisá que GOOGLE_CLIENT_SECRET en Vercel sea el del mismo cliente que GOOGLE_CLIENT_ID (y hacé Redeploy).' },
-        'error-api': { ok: false, t: 'Google no dejó crear el álbum: activá «Photos Library API» en Google Cloud (APIs y servicios → Biblioteca) y volvé a conectar.' },
-        'error-google': { ok: false, t: 'Google Fotos respondió con un error al crear el álbum. Esperá unos minutos y volvé a conectar.' },
-        'error-config': { ok: false, t: 'Faltan claves en Vercel (Supabase o Google) para la versión de prueba.' },
-        'error-base': { ok: false, t: 'No se pudo guardar la conexión en Supabase. Puede faltar el permiso de la tabla google_conexion.' },
-      };
-      setMsg(t[m[1]] || t.error);
-      try { history.replaceState(null, '', location.pathname + location.search + '#admin'); } catch { }
-    }
-  }, []);
-  const run = async (accion: 'url' | 'sincronizar' | 'desconectar') => {
-    setBusy(true); setMsg(undefined);
-    try {
-      const r = await googleCall(accion);
-      if (accion === 'url') { location.href = r.url; return; }
-      setMsg({ ok: true, t: accion === 'sincronizar' ? `Listo: ${r.subidas} archivo(s) sumados al álbum.` : 'Conexión con Google Fotos eliminada.' });
-      refresh();
-    } catch (e: any) { setMsg({ ok: false, t: e.message }); }
-    setBusy(false);
-  };
-  return (
-    <div className="a-card">
-      <h2>Google Fotos</h2>
-      {!st ? <p className="info">Consultando…</p> : !st.configurado ? (
-        <p>Falta configurar Google en Vercel (<code>GOOGLE_CLIENT_ID</code> y <code>GOOGLE_CLIENT_SECRET</code>). En Google Cloud, la dirección autorizada tiene que ser exactamente: <code className="a-link">{st.redirect}</code></p>
-      ) : st.conectado ? (
-        <>
-          <p>Conectado. Cada foto o video nuevo del Diario se suma solo al álbum <strong>{st.album}</strong>, y sale del álbum si borrás la publicación.</p>
-          <div className="a-confirm">
-            <button className="abtn" disabled={busy} onClick={() => run('sincronizar')}>Subir lo que falte</button>
-            <button className="abtn danger" disabled={busy} onClick={() => run('desconectar')}>Desconectar</button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p>Conectá tu cuenta para que las fotos y videos del Diario se sumen solos al álbum <strong>{st.album}</strong>. El permiso solo deja <em>agregar</em> y ordenar lo que sube esta app: no puede ver ni borrar el resto de tus fotos.</p>
-          <p className="proto-note">Dirección autorizada para Google Cloud: <code className="a-link">{st.redirect}</code></p>
-          <button className="abtn primary" disabled={busy} onClick={() => run('url')}>Conectar Google Fotos</button>
-        </>
-      )}
-      {msg && <p className={msg.ok ? 'ok-msg' : 'error left'} role="status">{msg.t}</p>}
-    </div>
   );
 }

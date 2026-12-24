@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { randomInt } from 'node:crypto';
 import { consolidar, ganadorFinal } from './_defensa.js';
 import { Casa, CASAS, Cfg, compiten, conteo, Datos_, estadoDe, movimientos, ProfRow } from './_copa.js';
+import { fotosDelAlbum } from './_album.js';
 import { nota } from './_timos.js';
 import type { Resultado as ResQ } from './_snitch.js';
 
@@ -62,12 +63,18 @@ export function moverRecuerdos(r: Recuerdos, orden: string, now: number, seg?: n
   return null;
 }
 
-/** Fotografías del Diario Encantado (las mismas que van al álbum de Google Fotos), de la más vieja a la más nueva. Los videos no entran. */
-export async function galeria(sb: SupabaseClient) {
+/**
+ * Fotografías del álbum «El Claustro Mágico» de Google Fotos, de la más vieja a la más nueva. Los videos no entran.
+ * El álbum decide cuáles son; la imagen sale del archivo privado del Claustro, que no depende de los links de una hora de Google.
+ * Mientras el álbum no tenga nada registrado, se usan las del Diario Encantado.
+ */
+export async function galeria(sb: SupabaseClient): Promise<{ fuente: 'album' | 'diario'; pendientes: number; fotos: { id: string; src: string }[] }> {
+  const al = await fotosDelAlbum(sb);
+  if (al) return { fuente: 'album', ...al };
   const { data, error } = await sb.from('publicaciones').select('id,media,created_at').order('created_at', { ascending: false }).limit(300);
   if (error) throw error;
   const fotos = (data || []).reverse().flatMap((p: any) => ((p.media || []) as { type: string; path: string }[]).map((m, i) => ({ id: `${p.id}:${i}`, type: m.type, path: m.path }))).filter(m => m.type === 'image');
-  return firmar(sb, 'diario', fotos.map(f => ({ id: f.id, path: f.path })));
+  return { fuente: 'diario', pendientes: 0, fotos: await firmar(sb, 'diario', fotos.map(f => ({ id: f.id, path: f.path }))) };
 }
 async function firmar(sb: SupabaseClient, bucket: string, l: { id: string; path: string }[]) {
   if (!l.length) return [];

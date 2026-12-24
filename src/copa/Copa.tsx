@@ -445,8 +445,8 @@ function Social({ obj, me, profs, busy, onLike, onComment }: { obj: { id: string
 }
 
 /* ── Formulario dinámico (entregas, ejemplos y misiones secretas) ── */
-type Local = { blob: Blob; url: string; type: 'image' | 'video' };
-export function FormularioMision({ campos, inicial, profs, upload, send, submitLabel, disabled }: { campos: Campo[]; inicial?: Datos | null; profs: Prof[]; upload: (b: Blob) => Promise<any>; send: (datos: Datos) => Promise<void>; submitLabel: string; disabled?: boolean }) {
+type Local = { blob: Blob; url: string; type: 'image' | 'video'; original?: Blob };
+export function FormularioMision({ campos, inicial, profs, upload, send, submitLabel, disabled }: { campos: Campo[]; inicial?: Datos | null; profs: Prof[]; upload: (b: Blob, original?: Blob) => Promise<any>; send: (datos: Datos) => Promise<void>; submitLabel: string; disabled?: boolean }) {
   const [vals, setVals] = useState<Datos>(() => {
     const o: Datos = {};
     campos.forEach(c => { const v = inicial?.[c.id]; if (v !== undefined) o[c.id] = (c.tipo === 'imagen' || c.tipo === 'video') ? { existing: v } : v; });
@@ -463,7 +463,7 @@ export function FormularioMision({ campos, inicial, profs, upload, send, submitL
       const dur = await new Promise<number>(r => { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => r(v.duration); v.onerror = () => r(NaN); setTimeout(() => r(NaN), 8000); v.src = url; });
       if (dur > 15.5) { URL.revokeObjectURL(url); return setErr(`El video dura ${Math.round(dur)} s. El máximo es de 15 segundos.`); }
       let blob: Blob = f;
-      if (f.size > 40e6) { setBusy('Achicando el video… (tarda lo que dura el video)'); blob = await compressVideo(f); setBusy(''); if (blob.size > 48e6) return setErr('El video es demasiado pesado. Probá grabarlo más corto.'); }
+      if (f.size > 48e6) { setBusy('Achicando el video… (tarda lo que dura el video)'); blob = await compressVideo(f); setBusy(''); if (blob.size > 48e6) return setErr('El video es demasiado pesado. Probá grabarlo más corto.'); }
       return set(c.id, { local: { blob, url: URL.createObjectURL(blob), type: 'video' } as Local });
     }
     if (f.type === 'image/gif' || /\.gif$/i.test(f.name)) {
@@ -476,7 +476,7 @@ export function FormularioMision({ campos, inicial, profs, upload, send, submitL
       setBusy('Preparando la imagen…');
       const dataUrl = await shrinkImage(f, 1280);
       const blob = await (await fetch(dataUrl)).blob();
-      set(c.id, { local: { blob, url: dataUrl, type: 'image' } as Local });
+      set(c.id, { local: { blob, url: dataUrl, type: 'image', original: f } as Local });
     } catch (e: any) { setErr(e.message || 'No se pudo leer la imagen.'); }
     setBusy('');
   };
@@ -495,7 +495,7 @@ export function FormularioMision({ campos, inicial, profs, upload, send, submitL
         const v = vals[c.id];
         if (v === undefined || v === null || v === '') continue;
         if (c.tipo === 'imagen' || c.tipo === 'video') {
-          if (v.local) { setBusy(c.tipo === 'video' ? 'Subiendo el video…' : 'Subiendo la imagen…'); out[c.id] = await upload(v.local.blob); }
+          if (v.local) { setBusy(c.tipo === 'video' ? 'Subiendo el video…' : 'Subiendo la imagen…'); out[c.id] = await upload(v.local.blob, v.local.original); }
           else if (v.existing) out[c.id] = { conservar: true };
         } else if (c.tipo === 'numero') out[c.id] = Number(String(v).replace(',', '.'));
         else out[c.id] = typeof v === 'string' ? v.trim() : v;
@@ -549,7 +549,7 @@ export function FormularioMision({ campos, inicial, profs, upload, send, submitL
 
 function MiEntrega({ m, me, profs, code, preview, onDone }: { m: MisionV; me: Prof; profs: Prof[]; code?: string; preview?: boolean; onDone: (nueva: boolean, pts: number) => void }) {
   const [edit, setEdit] = useState(!m.mia);
-  const upload = async (b: Blob) => { if (preview) throw new Error('Vista previa: no se guarda nada.'); return subirArchivo(code, b, { mision: m.id }); };
+  const upload = async (b: Blob, o?: Blob) => { if (preview) throw new Error('Vista previa: no se guarda nada.'); return subirArchivo(code, b, { mision: m.id }, o); };
   const send = async (datos: Datos) => {
     if (preview) throw new Error('Vista previa: no se guarda nada.');
     const r = await copaPost(code, { accion: 'entregar', mision: m.id, datos });
@@ -574,7 +574,7 @@ function MiEntrega({ m, me, profs, code, preview, onDone }: { m: MisionV; me: Pr
 /* ── Expediente de la misión secreta ── */
 function Secreta({ s, me, profs, code, setOpen, notice, reload, preview }: CopaProps & { s: SecretaV; reload: () => void }) {
   const [edit, setEdit] = useState(!s.datos || s.estado === 'rechazada');
-  const upload = async (b: Blob) => { if (preview) throw new Error('Vista previa: no se guarda nada.'); return subirArchivo(code, b, { destino: 'secreta' }); };
+  const upload = async (b: Blob, o?: Blob) => { if (preview) throw new Error('Vista previa: no se guarda nada.'); return subirArchivo(code, b, { destino: 'secreta' }, o); };
   const send = async (datos: Datos) => {
     if (preview) throw new Error('Vista previa: no se guarda nada.');
     await copaPost(code, { accion: 'secreta_entregar', datos });

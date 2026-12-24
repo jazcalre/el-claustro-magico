@@ -256,8 +256,8 @@ function App() {
             like: id => { likePost(code.current!, id).then(refreshDiary, (e: Error) => { setNotice(e.message); refreshDiary(); }); },
             comment: (id, t, re) => { commentPost(code.current!, id, t, re).then(refreshDiary, (e: Error) => { setNotice(e.message); refreshDiary(); }); },
             publish: async (text, media) => {
-              const r = await publishPost(code.current!, text, media);
-              setNotice(r.google ? 'Publicado en el Diario y sumado al álbum de Google Fotos.' : 'Publicado en el Diario del Claustro.');
+              await publishPost(code.current!, text, media);
+              setNotice('Publicado en el Diario del Claustro.');
               diaryUntil.current = 0; await refreshDiary();
             },
           } : undefined}

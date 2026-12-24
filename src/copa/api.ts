@@ -1,5 +1,5 @@
 // Cliente de la Copa de las Casas: todo pasa por /api/copa y /api/ceremonia.
-import { sb } from '../remote';
+import { sb, subirOriginal } from '../remote';
 import type { HouseId } from '../data';
 
 export type Estado = 'bloqueada' | 'abierta' | 'cerrada' | 'votacion' | 'finalizada';
@@ -78,12 +78,14 @@ export const fetchCopa = (code?: string, query = '') => call('/api/copa', 'GET',
 export const copaPost = (code: string | undefined, body: any) => call('/api/copa', 'POST', code, body);
 
 /** Sube un archivo directo al depósito privado "copa" y devuelve la referencia para el formulario. */
-export async function subirArchivo(code: string | undefined, blob: Blob, extra: Record<string, any>) {
+export async function subirArchivo(code: string | undefined, blob: Blob, extra: Record<string, any>, original?: Blob) {
   const ok = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/quicktime', 'video/webm'];
   const contentType = ok.includes(blob.type) ? blob.type : blob.type.startsWith('video/') ? 'video/mp4' : 'image/jpeg';
-  const { path, token } = await copaPost(code, { accion: 'subir', contentType, ...extra });
+  const { path, token, original: permiso } = await copaPost(code, { accion: 'subir', contentType, original: !!original, ...extra });
+  const aparte = subirOriginal(permiso, original);
   const { error } = await sb!.storage.from('copa').uploadToSignedUrl(path, token, blob, { contentType });
   if (error) throw new Error(/size|large|exceed/i.test(error.message) ? 'El archivo es demasiado pesado (máximo 50 MB).' : 'No se pudo subir el archivo. Probá de nuevo.');
+  await aparte;
   return { path, type: contentType.startsWith('video/') ? 'video' : 'image', mime: contentType };
 }
 

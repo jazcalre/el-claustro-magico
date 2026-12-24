@@ -118,7 +118,7 @@ function Control({ modo, cambiar }: { modo: Modo; cambiar: (m: Modo) => void }) 
 
       {c.escena === 'recuerdos' && <div className="a-card">
         <h3>Recuerdos del Claustro</h3>
-        <p>{!rec.listo ? 'Buscando las fotografías…' : nf ? <>Foto <b>{fpos}</b> de {nf}{c.recuerdos.pausada ? ' · En pausa' : ` · Cambia cada ${c.recuerdos.seg} segundos`}</> : 'Todavía no hay fotografías en el Diario. La pantalla muestra el escudo del Claustro.'}</p>
+        <p>{!rec.listo ? 'Buscando las fotografías…' : nf ? <>Foto <b>{fpos}</b> de {nf}{c.recuerdos.pausada ? ' · En pausa' : ` · Cambia cada ${c.recuerdos.seg} segundos`}</> : 'Todavía no hay fotografías. La pantalla muestra el escudo del Claustro.'}</p>
         <div className="cer-par">
           <button className="abtn" disabled={busy || !nf} onClick={() => recu('anterior', 'Foto anterior.')}>‹ Fotografía anterior</button>
           <button className="abtn" disabled={busy || !nf} onClick={() => recu('siguiente', 'Foto siguiente.')}>Siguiente fotografía ›</button>
@@ -127,7 +127,9 @@ function Control({ modo, cambiar }: { modo: Modo; cambiar: (m: Modo) => void }) 
         <div className="cer-seg"><label>Segundos por foto<input type="number" inputMode="numeric" min={3} max={60} value={segF} onChange={e => setSegF(e.target.value)} /></label>
           <button className="abtn" disabled={busy || Number(segF) === c.recuerdos.seg} onClick={() => recu('duracion', 'Duración guardada.', { seg: Number(segF) })}>Guardar duración</button></div>
         <button className="abtn" disabled={busy} onClick={() => recu('actualizar', 'Galería actualizada.')}>Actualizar galería</button>
-        <p className="a-hint">Son las fotos del Diario Encantado. Las nuevas entran solas en menos de un minuto; los videos no se proyectan. Para sacar una foto, eliminá su publicación en Administración → Diario.</p>
+        {rec.fuente === 'album' ? <p className="a-hint">Son las fotos del álbum «El Claustro Mágico» de Google Fotos: las del Diario y las de las misiones. Las nuevas entran solas en uno o dos minutos; los videos no se proyectan. Para sacar una, usá «Excluir» en Administración → Google Fotos.</p>
+          : <p className="a-hint">El álbum de Google Fotos todavía no tiene nada sincronizado: mientras tanto se usan las fotos del Diario. Sincronizalo en Administración → Google Fotos.</p>}
+        {!!rec.pendientes && <p className="a-hint warn">{rec.pendientes === 1 ? 'Hay 1 foto que todavía no entró' : `Hay ${rec.pendientes} fotos que todavía no entraron`} al álbum. Tocá «Actualizar galería» o revisá Administración → Google Fotos.</p>}
       </div>}
 
       {(enDist || (listas && c.escena === 'custodia' && actual)) && <div className="a-card cer-dist">
