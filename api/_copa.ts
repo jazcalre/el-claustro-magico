@@ -43,7 +43,14 @@ export interface Buho {
 /** Los Cromos Perdidos (11-cromos.sql): puntos siempre positivo; si es maldición, resta. */
 export interface CromosCfg { activa: boolean; desbloqueada_at: string | null }
 export interface Cromo { id: string; num: number; nombre: string; maldicion: boolean; puntos: number; token: string; imagen: string | null; prof: string | null; reclamado_at: string | null }
+/** El misterio de las runas (12-runas.sql): la ronda oficial ES la Prueba I del Torneo. */
+export interface RunasCfg { habilitada_at: string | null; puntos: number; oficial_id: string | null }
+export interface RunasRonda {
+  id: string; tipo: 'oficial' | 'ensayo'; inicio_at: string; fin_at: string; cerrada_at: string | null; puntos: number;
+  ganadora: Casa | null; gano_prof: string | null; gano_at: string | null;
+}
 export interface Datos_ {
+  runas?: RunasCfg | null;
   cromos?: { cfg: CromosCfg; lista: Pick<Cromo, 'id' | 'nombre' | 'maldicion' | 'puntos' | 'prof' | 'reclamado_at'>[]; vistos: string[] } | null;
   umbral?: Umbral | null;
   buho?: Buho | null;
@@ -83,19 +90,36 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
     sb.from('cromos_perdidos').select('id,nombre,maldicion,puntos,prof,reclamado_at').order('num'),
     sb.from('cromos_perdidos_vistos').select('prof'),
   ]);
+  // El misterio de las runas también (12-runas.sql). Los ensayos no se leen acá: no pueden tocar los puntos.
+  const rc = await sb.from('runas_config').select('habilitada_at,puntos,oficial_id').eq('id', 1).maybeSingle();
+  const runas = rc.error ? null : (rc.data as RunasCfg | null);
+  const ro = runas?.oficial_id ? await sb.from('runas_rondas').select('*').eq('id', runas.oficial_id).maybeSingle() : null;
+  if (ro?.error) throw ro.error;
   const err = q.find(r => r.error)?.error;
   if (err) throw err;
   if (!q[0].data) throw new Error('copa_sin_configurar');
   return {
     cfg: q[0].data as Cfg, misiones: (q[1].data || []) as Mision[], entregas: (q[2].data || []) as Entrega[],
     votos: (q[3].data || []) as Voto[], likes: (q[4].data || []) as any, comentarios: (q[5].data || []) as any,
-    secretas: (q[6].data || []) as Secreta[], presenciales: (q[7].data || []) as Presencial[],
+    secretas: (q[6].data || []) as Secreta[], runas,
+    presenciales: ((q[7].data || []) as Presencial[]).map(p => (runas && p.id === 'p1' ? pruebaRunas(p, runas, (ro?.data || null) as RunasRonda | null, Date.now()) : p)),
     ajustes: (q[8].data || []) as Ajuste[], profs: (q[9].data || []) as ProfRow[],
     umbral: um.error ? null : (um.data as Umbral | null),
     buho: bu.error ? null : (bu.data as Buho | null),
     cromos: kc.error || kl.error || kv.error || !kc.data ? null : { cfg: kc.data as CromosCfg, lista: (kl.data || []) as any, vistos: (kv.data || []).map((v: any) => v.prof) },
     defensa: dc.error || !dc.data ? null : { oficial_id: (dc.data as any).oficial_id, partidas: dp && !dp.error ? (dp.data || []) as PartidaMin[] : [] },
   };
+}
+
+/* ── El misterio de las runas = Prueba I ── */
+export const rondaTerminada = (r: RunasRonda, now: number) => !!r.cerrada_at || now >= T(r.fin_at);
+/** Con una ronda oficial, puntos y cierre de la Prueba I salen de ella. Sin ronda oficial, vale lo que la Dirección cargue a mano. */
+export function pruebaRunas(p: Presencial, cfg: RunasCfg, r: RunasRonda | null, now: number): Presencial {
+  const base = { ...p, titulo: 'El misterio de las runas', descripcion: 'Cada casa recibirá un pergamino con un acertijo escrito en runas. La primera en resolverlo gana la prueba.', maximo: r?.puntos ?? cfg.puntos };
+  if (!r) return base;
+  const fin = rondaTerminada(r, now);
+  const puntos = Object.fromEntries(CASAS.map(c => [c, r.ganadora === c ? r.puntos : fin ? 0 : null])) as Record<Casa, number | null>;
+  return { ...base, puntos, finalizada: fin, updated_at: r.gano_at || r.inicio_at };
 }
 
 /* ── Estados ── */
@@ -365,11 +389,15 @@ export function vistaProfesor(d: Datos_, now: number, profId: string | undefined
       };
 
   const presAbiertas = now >= T(d.cfg.final_at);
-  const presenciales = d.presenciales.map(p => ({
+  const presenciales = d.presenciales.map(p => p.id === 'p1' && d.runas && !d.runas.habilitada_at && !procl
+    // Oculta hasta que la Dirección la habilite: no viaja ni el nombre.
+    ? { id: p.id, num: p.num, titulo: '', icono: p.icono, estado: 'bloqueada', clasificada: true }
+    : {
     id: p.id, num: p.num, titulo: p.titulo, icono: p.icono,
-    ...(presAbiertas ? { estado: 'abierta', descripcion: p.descripcion, maximo: p.maximo } : { estado: 'bloqueada', unlock_at: d.cfg.final_at }),
+    ...(presAbiertas || (p.id === 'p1' && d.runas) ? { estado: 'abierta', descripcion: p.descripcion, maximo: p.maximo } : { estado: 'bloqueada', unlock_at: d.cfg.final_at }),
+    ...(p.id === 'p1' && d.runas?.habilitada_at ? { runas: true } : {}),
     ...(procl ? { puntos: p.puntos } : {}),
-  }));
+  });
 
   // Misión secreta: hasta el primer descubrimiento no viaja nada. Después, solo el contador (ni quién, ni qué personajes, ni puntos).
   const k = d.cromos;

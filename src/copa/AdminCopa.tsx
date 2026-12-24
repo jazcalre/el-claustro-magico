@@ -232,7 +232,7 @@ function Presenciales({ a, act }: { a: any; act: (b: any, ok: string) => Promise
   return (
     <>
       <div className="a-card"><h2>Pruebas finalizadas: {listas}/3</h2><p className="a-hint">Un casillero vacío significa «sin cargar» (no es cero). La ceremonia no puede empezar hasta que las tres estén guardadas y finalizadas.</p></div>
-      {a.presenciales.map((p: any) => <PresCard key={p.id + p.updated_at} p={p} act={act} />)}
+      {a.presenciales.map((p: any) => p.id === a.pruebaAutomatica ? <PresAuto key={p.id} p={p} /> : <PresCard key={p.id + p.updated_at} p={p} act={act} />)}
       <div className="a-card">
         <h2>Resumen privado</h2>
         <table className="a-table"><thead><tr><th>Casa</th><th>Digital</th><th>Secretas</th><th>Presencial</th><th>Total</th></tr></thead>
@@ -240,6 +240,17 @@ function Presenciales({ a, act }: { a: any; act: (b: any, ok: string) => Promise
         <p className="a-hint">«Digital» incluye los ajustes manuales.</p>
       </div>
     </>
+  );
+}
+/** Prueba I con ronda oficial de las runas: los puntos salen solos del resultado. */
+function PresAuto({ p }: { p: any }) {
+  const g = ORDEN.find(h => p.puntos[h] > 0);
+  return (
+    <div className={'a-card pres-card' + (p.finalizada ? ' fin' : '')}>
+      <h2>Prueba I · {p.titulo}</h2>
+      <p>{g ? <><Gem house={g} size={12} /> <b>{HOUSE[g].name}</b> ganó {p.puntos[g]} puntos.</> : p.finalizada ? 'Ninguna casa resolvió el acertijo: no hay puntos.' : 'La ronda está en juego.'} {p.finalizada ? 'Prueba finalizada.' : ''}</p>
+      <p className="a-hint">Se carga sola desde la ronda oficial. Para administrarla, entrá a la pestaña «El misterio de las runas».</p>
+    </div>
   );
 }
 function PresCard({ p, act }: { p: any; act: (b: any, ok: string) => Promise<boolean> }) {

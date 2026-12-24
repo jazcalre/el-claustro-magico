@@ -20,7 +20,7 @@ export interface MisionV {
   entregas?: EntregaV[]; miVoto?: string | null; puedoVotar?: boolean; misPuntos?: number;
 }
 export interface SecretaV { estado: string; unlock_at: string; close_at?: string; abierta?: boolean; operacion?: string; consigna?: string; campos?: Campo[]; datos?: Datos | null; nota?: string | null; puntos?: number }
-export interface PresencialV { id: string; num: number; titulo: string; icono: string; estado: 'bloqueada' | 'abierta'; unlock_at?: string; descripcion?: string; maximo?: number; puntos?: Record<HouseId, number | null> }
+export interface PresencialV { id: string; num: number; titulo: string; icono: string; estado: 'bloqueada' | 'abierta'; clasificada?: boolean; runas?: boolean; unlock_at?: string; descripcion?: string; maximo?: number; puntos?: Record<HouseId, number | null> }
 export interface Campeon { casas: HouseId[]; puntos: number; empate: boolean; profes: string[] }
 export interface CopaV {
   now: string; granFinal: boolean; proclamado: boolean; final_at: string; inicio_at: string; simulado?: boolean;
@@ -51,6 +51,7 @@ const MSG: Record<string, string> = {
   fechas_desordenadas: 'Las fechas tienen que ir en orden: desbloqueo, cierre, apertura y cierre de votación.',
   fecha_invalida: 'Hay una fecha inválida.',
   campos_invalidos: 'Revisá los campos del formulario (cada uno con nombre, y las listas con opciones).',
+  prueba_automatica: 'Los puntos de esta prueba salen de la ronda de «El misterio de las runas». Se administran desde esa pestaña.',
   puntos_invalidos: 'Puntaje inválido.', falta_destino: 'Elegí un profesor o una casa.',
 };
 export class CopaError extends Error { constructor(code: string, campo?: string) { super((MSG[code] || 'Algo falló. Probá de nuevo en un momento.') + (campo ? `: ${campo}.` : '')); } }
