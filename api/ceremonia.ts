@@ -3,13 +3,14 @@
 //  GET ?k=<clave del proyector>  → escena activa y hora del servidor. Los puntajes y los ganadores solo viajan cuando
 //                                  la Dirección ya los reveló (nunca antes).
 //  GET (sesión de la Dirección)  → lo mismo; con ?completo=1, además distinciones, pruebas y próximos ganadores.
-//  GET &recursos=1               → fotografías del Diario y cromos, para precargar.
+//  GET &recursos=1               → fotografías del álbum de Google Fotos y cromos, para precargar.
 //  &modo=ensayo                  → ensayo: otra clave, otro estado y resultados ficticios. Nunca lee ni escribe la ceremonia oficial.
 //  ?timos=1                      → Examen de los TIMOS (api/_timos.ts): comparte esta función porque Vercel Hobby admite 12.
 //  POST (solo Dirección)         → { accion: 'escena' | 'sonido' | 'recuerdos' | 'distincion' | 'distinciones_guardar' | 'ensayo', version?, … }
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 import { campeon, cargar, Cfg, movimientos, ProfRow, totales } from './_copa.js';
+import { sincronizar, sincronizarLuego, sinTabla } from './_album.js';
 import { handleTimos } from './_timos.js';
 import {
   avisar, casasEnsayo, cromos, definiciones, enCartel, Escena, ESCENAS, Estado, galeria, guardarEstado, leerEstado, leerResultados, limpiarDefs, Lista,
@@ -40,7 +41,11 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
   };
 
   if (method === 'GET') {
-    if (query.recursos) { const [f, c] = await Promise.all([galeria(sb), cromos(sb)]); return { status: 200, json: { server_now: now, fotos: f, cromos: c } }; }
+    if (query.recursos) {
+      const [g, c] = await Promise.all([galeria(sb), cromos(sb)]);
+      if (!ensayo) sincronizarLuego(sb);   // con la proyección abierta, lo que haya quedado pendiente entra solo al álbum
+      return { status: 200, json: { server_now: now, fotos: g.fotos, cromos: c, ...(admin ? { fuente: g.fuente, pendientes: g.pendientes } : {}) } };
+    }
     if (proyector) {
       const pre = /^\d{1,2}\/\d{1,2}$/.test(String(query.pre || '')) ? String(query.pre) : null;
       if (now - (e.visto_at ? Date.parse(e.visto_at) : 0) > 4000 || (pre && pre !== e.precarga)) {
@@ -126,7 +131,10 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
   }
 
   if (accion === 'recuerdos') {
-    if (body.orden === 'actualizar') return fin({ galeria_at: at });
+    if (body.orden === 'actualizar') {
+      if (!ensayo) try { await sincronizar(sb, { ms: 8_000, revisar: true }); } catch (x: any) { if (!sinTabla(x)) console.error('google', x?.message || x); }
+      return fin({ galeria_at: at });
+    }
     const recuerdos = moverRecuerdos(e.recuerdos, String(body.orden || ''), now, Number(body.seg));
     return recuerdos ? fin({ recuerdos }) : bad('duracion_invalida');
   }

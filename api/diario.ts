@@ -3,12 +3,12 @@
 //
 //  GET                          → publicaciones con me gusta, comentarios y links temporales.
 //  POST { accion: 'preparar' }  → permisos de subida directa (uno por archivo) para el autor.
-//  POST { accion: 'publicar' }  → crea la publicación y, si Google Fotos está conectado, la suma al álbum.
+//  POST { accion: 'publicar' }  → crea la publicación; el álbum de Google Fotos se actualiza después de responder.
 //  POST { accion: 'like' | 'comentar' | 'borrar' }
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
-import { addToAlbum, connection, removeFromAlbum } from './_google.js';
+import { olvidar, permisoOriginal, sincronizarLuego } from './_album.js';
 import { cargar, comunicados } from './_copa.js';
 import { notificar, retirar } from './_correo.js';
 
@@ -20,25 +20,6 @@ const TYPES: Record<string, { kind: 'image' | 'video'; ext: string }> = {
   'video/mp4': { kind: 'video', ext: 'mp4' }, 'video/quicktime': { kind: 'video', ext: 'mov' }, 'video/webm': { kind: 'video', ext: 'webm' },
 };
 type Media = { type: 'image' | 'video'; path: string; mime?: string; google_id?: string };
-
-/** Suma al álbum los archivos de una publicación que todavía no están. No hace fallar la publicación. */
-export async function pushToGoogle(sb: SupabaseClient, post: { id: string; autor: string; texto: string; media: Media[] }) {
-  const pending = post.media.filter(m => !m.google_id);
-  if (!pending.length) return 0;
-  const c = await connection(sb);
-  if (!c) return 0;
-  const { data: prof } = await sb.from('profesores').select('name,label').eq('id', post.autor).maybeSingle();
-  const desc = `${prof?.name || ''} · ${prof?.label || ''}${post.texto ? ' — ' + post.texto : ''}`;
-  let n = 0;
-  for (const m of pending) {
-    const { data: file, error } = await sb.storage.from(BUCKET).download(m.path);
-    if (error || !file) continue;
-    m.google_id = await addToAlbum(c, await file.arrayBuffer(), m.mime || file.type || (m.type === 'video' ? 'video/mp4' : 'image/jpeg'), m.path.split('/').pop()!, desc);
-    n++;
-  }
-  await sb.from('publicaciones').update({ media: post.media }).eq('id', post.id);
-  return n;
-}
 
 export async function handle(sb: SupabaseClient, method: string, headers: Record<string, any>, body: any): Promise<{ status: number; json: any }> {
   const who = await whoIs(sb, headers);
@@ -91,7 +72,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
       const path = `${who.profId}/${randomUUID()}.${t.ext}`;
       const { data, error } = await sb.storage.from(BUCKET).createSignedUploadUrl(path);
       if (error) throw error;
-      out.push({ path, token: data.token });
+      out.push({ path, token: data.token, original: a.original ? await permisoOriginal(sb, `${BUCKET}/${path}`) : null });
     }
     return { status: 200, json: { subidas: out } };
   }
@@ -104,9 +85,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     if (!texto && !media.length) return { status: 400, json: { error: 'vacio' } };
     const { data: post, error } = await sb.from('publicaciones').insert({ autor: who.profId, texto, media }).select('id').single();
     if (error) throw error;
-    let google = 0, googleError = false;
-    try { google = await pushToGoogle(sb, { id: post.id, autor: who.profId, texto, media }); }
-    catch (e: any) { googleError = true; console.error('google', e?.message || e); }
+    if (media.length) sincronizarLuego(sb);
     // Correspondencia: el resto del Claustro se entera de la publicación nueva.
     const { data: otros } = await sb.from('profesores').select('id').neq('id', who.profId).neq('status', 'rechazado');
     const fotos = media.filter(m => m.type === 'image').length, videos = media.length - fotos;
@@ -115,7 +94,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
       para: o.id, de: who.profId!, tipo: 'publicacion' as const, clave: `pub:${post.id}`, texto: 'publicó en El Diario Encantado',
       extracto: texto || (adj ? `Compartió ${adj}` : null), destino: `diario/${post.id}`, publicacion: post.id,
     })));
-    return { status: 200, json: { ok: true, id: post.id, google, googleError } };
+    return { status: 200, json: { ok: true, id: post.id } };
   }
 
   const id = String(body?.id || '');
@@ -164,11 +143,10 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     if (!post) return { status: 404, json: { error: 'no_existe' } };
     if (!who.admin && post.autor !== who.profId) return { status: 403, json: { error: 'sin_permiso' } };
     const media = post.media as Media[];
-    const gids = media.map(m => m.google_id).filter(Boolean) as string[];
-    if (gids.length) { try { const c = await connection(sb); if (c) await removeFromAlbum(c, gids); } catch (e: any) { console.error('google', e?.message || e); } }
     const { error: e2 } = await sb.from('publicaciones').delete().eq('id', id);
     if (e2) throw e2;
     if (media.length) await sb.storage.from(BUCKET).remove(media.map(m => m.path));
+    await olvidar(sb, BUCKET, media.map(m => m.path), media.map(m => m.google_id).filter((g): g is string => !!g));
     return { status: 200, json: { ok: true } };
   }
 

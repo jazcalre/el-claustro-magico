@@ -138,7 +138,7 @@ export interface Comment { id?: string; by: string; text: string; re?: string } 
 export interface Post {
   id: string;
   by: string;
-  media: { type: 'image' | 'video'; src: string }[];
+  media: { type: 'image' | 'video'; src: string; original?: Blob }[];   // original: solo al publicar, para el álbum de Google Fotos
   text: string;
   ago: string;
   t: number;

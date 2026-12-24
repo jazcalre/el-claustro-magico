@@ -62,6 +62,17 @@ export function mergeProfs(local: Prof[], rows: (Partial<Prof> & { id: string })
     .sort((a, b) => a.slot - b.slot);
 }
 
+/** Qué pasó con Google, en palabras de la Dirección. */
+export const GOOGLE_ERROR: Record<string, string> = {
+  conexion_vencida: 'La conexión con Google venció o se quitó el permiso. Tocá «Volver a conectar».',
+  google_claves: 'Google rechazó las claves cargadas en Vercel.',
+  google_cupo: 'Google pidió esperar un momento. Los archivos quedan pendientes y se vuelven a intentar.',
+  google_sin_permiso: 'Google no dio permiso para esa acción. Tocá «Volver a conectar» y aceptá todos los permisos.',
+  album_no_encontrado: 'Google no encuentra el álbum «El Claustro Mágico» en la cuenta conectada. No se creó ninguno nuevo.',
+  formato_no_admitido: 'Google Fotos no acepta este formato de archivo.',
+  archivo_no_encontrado: 'El archivo ya no está guardado en el Claustro.',
+  google_error: 'Google Fotos respondió con un error.',
+};
 const msg = (e: unknown): string => {
   const t = String((e as any)?.message || e || '');
   if (t.includes('codigo_invalido')) return 'Tu enlace personal no es válido. Pedile uno nuevo a la organización.';
@@ -72,6 +83,9 @@ const msg = (e: unknown): string => {
   if (t.includes('video_grande')) return 'El video es demasiado pesado (máximo 50 MB). Probá con uno más corto.';
   if (t.includes('imagen_grande')) return 'La imagen es demasiado pesada. Probá con otra.';
   if (t.includes('sin_permiso')) return 'No tenés permiso para hacer eso. Abrí la web con tu enlace personal.';
+  if (t.includes('falta_sql_16')) return 'Falta correr el SQL 16 (16-google-fotos.sql) en Supabase.';
+  if (t.includes('google_desconectado')) return 'Google Fotos no está conectado.';
+  for (const [k, v] of Object.entries(GOOGLE_ERROR)) if (t.includes(k)) return v;
   if (t.includes('google_sin_configurar')) return 'Falta cargar las claves de Google en Vercel.';
   if (t.includes('tipo_archivo')) return 'Ese tipo de archivo no se puede publicar. Probá con una foto o un video MP4/MOV.';
   if (t.includes('sin_confirmar')) return 'Primero tenés que aceptar tu nombramiento.';
@@ -230,16 +244,27 @@ export function mergeDiary(old: Post[], next: Post[], keepUrls: boolean): Post[]
   const known = new Map(old.flatMap(p => p.media.map(m => [key(m.src), m.src] as const)));
   return next.map(p => ({ ...p, media: p.media.map(m => ({ ...m, src: known.get(key(m.src)) || m.src })) }));
 }
+/**
+ * Sube también el archivo original, solo para el álbum de Google Fotos: la web sigue usando la copia liviana.
+ * Nunca frena la publicación: si tarda demasiado o falla, al álbum va la copia.
+ */
+export async function subirOriginal(permiso: { ruta: string; token: string } | null | undefined, original?: Blob) {
+  if (!permiso || !original || original.size > 48e6) return;
+  const sube = sb!.storage.from('originales').uploadToSignedUrl(permiso.ruta, permiso.token, original, { contentType: original.type || 'image/jpeg' });
+  await Promise.race([sube.then(() => { }, () => { }), new Promise<void>(r => setTimeout(r, 45_000))]);
+}
 export async function publishPost(code: string, text: string, media: Post['media']) {
   const blobs = await Promise.all(media.map(async m => (await fetch(m.src)).blob()));
   // Algunos celulares marcan los videos de la galería con tipos raros (x-m4v, 3gpp) o vacíos: se suben como mp4.
   const okVideo = ['video/mp4', 'video/quicktime', 'video/webm'];
-  const archivos = blobs.map((b, i) => ({ contentType: media[i].type === 'video' ? (okVideo.includes(b.type) ? b.type : 'video/mp4') : (b.type || 'image/jpeg') }));
-  const prep = archivos.length ? (await api('POST', code, { accion: 'preparar', archivos }, '/api/diario')).subidas as { path: string; token: string }[] : [];
+  const archivos = blobs.map((b, i) => ({ contentType: media[i].type === 'video' ? (okVideo.includes(b.type) ? b.type : 'video/mp4') : (b.type || 'image/jpeg'), original: !!media[i].original }));
+  const prep = archivos.length ? (await api('POST', code, { accion: 'preparar', archivos }, '/api/diario')).subidas as { path: string; token: string; original?: { ruta: string; token: string } | null }[] : [];
+  const originales = Promise.all(prep.map((p, i) => subirOriginal(p.original, media[i].original)));
   for (let i = 0; i < prep.length; i++) {
     const { error } = await sb!.storage.from('diario').uploadToSignedUrl(prep[i].path, prep[i].token, blobs[i], { contentType: archivos[i].contentType });
     if (error) throw new RemoteError(/size|large|exceed/i.test(error.message) ? (media[i].type === 'video' ? 'video_grande' : 'imagen_grande') : error);
   }
+  await originales;
   return api('POST', code, { accion: 'publicar', texto: text, media: prep.map((p, i) => ({ type: media[i].type, path: p.path, mime: archivos[i].contentType })) }, '/api/diario');
 }
 export const likePost = (code: string, id: string) => api('POST', code, { accion: 'like', id }, '/api/diario');
@@ -247,4 +272,6 @@ export const commentPost = (code: string, id: string, texto: string, responde_a?
 export const deletePost = (id: string, code?: string) => api('POST', code, { accion: 'borrar', id }, '/api/diario');
 
 /* ── Google Fotos (solo admin) ── */
-export const googleCall = (accion: 'estado' | 'url' | 'sincronizar' | 'desconectar') => api('POST', undefined, { accion }, '/api/google');
+export interface ArchivoGoogle { id: string; tipo: 'image' | 'video'; origen: 'diario' | 'mision' | 'secreta'; prof: string; titulo: string; t: number; original: boolean; error: string | null; src: string | null; estado: 'pendiente' | 'subida' | 'fuera' | 'error' | 'reservada' | 'excluida' }
+export interface EstadoGoogle { configurado: boolean; conectado: boolean; album: string; redirect: string; lee: boolean; problema: string | null; falta_sql?: boolean; enEspera: number; revisadoEn: string | null; sincronizadoEn: string | null; archivos: ArchivoGoogle[] }
+export const googleCall = (accion: 'estado' | 'url' | 'sincronizar' | 'desconectar' | 'excluir' | 'incluir' | 'reponer' | 'secretas', extra: Record<string, unknown> = {}) => api('POST', undefined, { accion, ...extra }, '/api/google');

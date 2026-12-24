@@ -24,7 +24,7 @@ export interface CerAdmin extends Cer {
 }
 export interface Foto { id: string; src: string }
 export interface Cromo { id: string; nombre: string; src: string | null; animado: boolean }
-export interface Recursos { fotos: Foto[]; cromos: Record<string, string>; lista: Cromo[]; listo: boolean }
+export interface Recursos { fotos: Foto[]; cromos: Record<string, string>; lista: Cromo[]; listo: boolean; fuente?: 'album' | 'diario'; pendientes?: number }
 
 /** Consulta del proyector: sin credenciales, solo con su clave, y con corte para que una red colgada no lo deje mudo. */
 export async function verProyector(q: Record<string, string | undefined>): Promise<any> {
@@ -65,12 +65,12 @@ export function useRecursos(o: { modo: Modo; k?: string; galeria_at?: string | n
     const pedir = async () => {
       const n = ++sig.current; let ok = false;
       try {
-        const j: { fotos: Foto[]; cromos: Cromo[] } = o.k ? await verProyector({ k: o.k, modo: o.modo, recursos: '1' }) : await call('/api/ceremonia', 'GET', undefined, undefined, `?modo=${o.modo}&recursos=1`);
+        const j: { fotos: Foto[]; cromos: Cromo[]; fuente?: 'album' | 'diario'; pendientes?: number } = o.k ? await verProyector({ k: o.k, modo: o.modo, recursos: '1' }) : await call('/api/ceremonia', 'GET', undefined, undefined, `?modo=${o.modo}&recursos=1`);
         if (!vivo || n !== sig.current) return;
         ok = true;
         const lista = j.cromos.map(c => ({ ...c, src: c.src && estable(c.src) }));
         const deCromos = () => Object.fromEntries(lista.filter(c => c.src).map(c => [c.id, blobs.current.get(c.src!.split('?')[0]) || c.src!]));
-        setR({ fotos: j.fotos.map(f => ({ id: f.id, src: estable(f.src) })), lista, cromos: deCromos(), listo: true });
+        setR({ fotos: j.fotos.map(f => ({ id: f.id, src: estable(f.src) })), lista, cromos: deCromos(), listo: true, fuente: j.fuente, pendientes: j.pendientes });
         if (o.precargar) for (const c of lista) {
           const id = c.src?.split('?')[0];
           if (!id || blobs.current.has(id)) continue;

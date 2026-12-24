@@ -1,4 +1,4 @@
-// Recuerdos del Claustro: las fotografías del Diario Encantado, en marcos dorados y sobre las velas del Gran Comedor.
+// Recuerdos del Claustro: las fotografías del álbum «El Claustro Mágico», en marcos dorados y sobre las velas del Gran Comedor.
 import React, { useEffect, useRef, useState } from 'react';
 import { Logo } from '../ui/logo';
 import { Foto, fotoDe, fotoEn, Recuerdos } from './proyeccion';

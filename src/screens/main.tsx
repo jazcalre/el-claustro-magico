@@ -242,7 +242,7 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
         const dur = await new Promise<number>(r => { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => r(v.duration); v.onerror = () => r(NaN); setTimeout(() => r(NaN), 8000); v.src = url; });
         // Si el navegador no puede leer la duración (algunos formatos de galería), no lo frenamos.
         if (dur > 15.5) { setErr(`El video dura ${Math.round(dur)} s. El máximo es de 15 segundos.`); URL.revokeObjectURL(url); continue; }
-        if (f.size > 40e6) {
+        if (f.size > 48e6) {
           // Videos pesados: se achican acá antes de subir (tarda más o menos lo que dura el video).
           setShrinking(true);
           const small = await compressVideo(f);
@@ -256,7 +256,7 @@ function Composer({ me, onPost, onClose }: { me: Prof; onPost: (p: Omit<Post, 'i
         if (f.size > 15e6) { setErr('El GIF es demasiado pesado (máximo 15 MB).'); continue; }
         out.push({ type: 'image', src: URL.createObjectURL(f.type === 'image/gif' ? f : new Blob([f], { type: 'image/gif' })) });
       } else {
-        try { out.push({ type: 'image', src: await shrinkImage(f, 1080) }); } catch (x) { setErr((x as Error).message); }
+        try { out.push({ type: 'image', src: await shrinkImage(f, 1080), original: f }); } catch (x) { setErr((x as Error).message); }
       }
     }
     setMedia(m => [...m, ...out].slice(0, 10));

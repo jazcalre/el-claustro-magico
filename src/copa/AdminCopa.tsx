@@ -158,7 +158,7 @@ function MisionEditor({ m, profs, act, name, reload, setMsg, onBack }: { m?: any
             {m.ejemplo && <Ficha m={m} e={{ autor: profs.find(p => (p as any).honorario)?.id || a_hon(profs), datos: m.ejemplo }} profs={profs} ejemplo />}
             <h3>{m.ejemplo ? 'Editar el ejemplo' : 'Preparar el ejemplo'}</h3>
             <FormularioMision key={JSON.stringify(m.ejemplo || {}).length} campos={m.campos} inicial={m.ejemplo} profs={profs}
-              upload={b => subirArchivo(undefined, b, { destino: 'ejemplo', mision: m.id })}
+              upload={(b, o) => subirArchivo(undefined, b, { destino: 'ejemplo', mision: m.id }, o)}
               send={async datos => { if (!(await act({ accion: 'ejemplo_guardar', mision: m.id, datos }, 'Ejemplo de la Dirección guardado.'))) throw new Error('No se pudo guardar.'); }}
               submitLabel="Guardar ejemplo" />
             {m.ejemplo && <button className="abtn danger small" onClick={() => act({ accion: 'ejemplo_guardar', mision: m.id, datos: null }, 'Ejemplo quitado.')}>Quitar el ejemplo</button>}

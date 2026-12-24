@@ -12,6 +12,7 @@ import {
   CASAS, Campo, Casa, cargar, campeon, compiten, conteo, estadoDe, firmar, mediaDe, movimientos, secretasAbiertas, totales, validar, vistaProfesor, timosEnJuego,
 } from './_copa.js';
 import { notificar, retirar } from './_correo.js';
+import { olvidar, permisoOriginal, sincronizarLuego } from './_album.js';
 
 const TYPES: Record<string, { kind: 'image' | 'video'; ext: string }> = {
   'image/jpeg': { kind: 'image', ext: 'jpg' }, 'image/png': { kind: 'image', ext: 'png' }, 'image/webp': { kind: 'image', ext: 'webp' }, 'image/gif': { kind: 'image', ext: 'gif' },
@@ -26,7 +27,10 @@ async function log(sb: SupabaseClient, accion: string, detalle: any) {
   await sb.from('copa_log').insert({ accion, detalle });
 }
 async function borrarArchivos(sb: SupabaseClient, paths: string[]) {
-  if (paths.length) { const { error } = await sb.storage.from('copa').remove(paths); if (error) console.error('copa borrar', error.message); }
+  if (!paths.length) return;
+  const { error } = await sb.storage.from('copa').remove(paths);
+  if (error) console.error('copa borrar', error.message);
+  await olvidar(sb, 'copa', paths);
 }
 function limpiarCampos(raw: any): Campo[] | null {
   if (!Array.isArray(raw) || raw.length > 20) return null;
@@ -116,7 +120,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     const path = `${prefijo}${randomUUID()}.${t.ext}`;
     const { data, error } = await sb.storage.from('copa').createSignedUploadUrl(path);
     if (error) throw error;
-    return ok({ path, token: data.token });
+    return ok({ path, token: data.token, original: body.original ? await permisoOriginal(sb, `copa/${path}`) : null });
   }
 
   if (accion === 'entregar') {
@@ -156,6 +160,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
       ? await sb.from('votos').update({ entrega: e.id, updated_at: new Date().toISOString() }).eq('mision', mision.id).eq('votante', yo!.id)
       : await sb.from('votos').insert({ mision: mision.id, votante: yo!.id, entrega: e.id });
     if (error && (error as any).code !== '23505') throw error;
+    sincronizarLuego(sb);   // con la votación abierta, las entregas ya pueden estar en el álbum
     return ok({ ok: true, nuevo: !prev, puntos: prev ? 0 : mision.puntos?.voto ?? 5 });
   }
 
@@ -261,6 +266,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     if (error) throw error;
     const usados = new Set(mediaDe(datos));
     await borrarArchivos(sb, mediaDe(mision.ejemplo).filter(p => !usados.has(p)));
+    sincronizarLuego(sb);
     await log(sb, 'ejemplo_guardado', { mision: mision.id });
     return ok();
   }
