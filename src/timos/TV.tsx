@@ -1,8 +1,11 @@
 // /tv — pantalla de proyección del Examen de los TIMOS. Muestra un código; la Dirección la vincula desde su celular.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { sonido } from '../copa/Ceremonia';
 import { Fotos, registrarPantalla, TimosError, useDespierta, useVivo, verPantalla, VistaP } from './api';
 import { Centro, Escena, Lienzo, Medios } from './Escena';
+
+// La misma pantalla proyecta el Torneo de Quidditch cuando la Dirección lo pide desde su panel.
+const QuidditchTV = lazy(() => import('../quidditch/TV'));
 
 const LLAVE = 'timos-pantalla';
 const leer = () => { try { return localStorage.getItem(LLAVE) || undefined; } catch { return undefined; } };
@@ -58,6 +61,7 @@ function Conectada({ id, perdida }: { id: string; perdida: () => void }) {
   let view: React.ReactNode;
   if (!v) view = <Lienzo><Centro k="El Claustro Mágico"><h1>Examen de los TIMOS</h1><p>{err instanceof TimosError ? err.message : 'Conectando…'}</p></Centro></Lienzo>;
   else if (!v.vinculada) view = <Lienzo><Centro k="Vincular esta pantalla"><h1 className="tt-codigo">{v.codigo}</h1><p>Escribí este código en el panel de la Dirección, pestaña «Examen de los TIMOS»</p></Centro></Lienzo>;
+  else if (v.quidditch) view = <Suspense fallback={<Lienzo><Centro k="El Claustro Mágico"><h1>Torneo de Quidditch</h1></Centro></Lienzo>}><QuidditchTV pantalla={id} /></Suspense>;
   else if (!v.partida) view = <Lienzo><Centro k="El Torneo de las Cuatro Casas"><h1>Examen extraordinario de los TIMOS</h1><p>La sala se abrirá en unos instantes</p></Centro></Lienzo>;
   else view = <Escena p={v.partida} fotos={fotos} medios={medios} />;
   return <>{view}

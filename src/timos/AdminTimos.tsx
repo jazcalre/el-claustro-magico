@@ -50,7 +50,7 @@ function Dirigir({ a, act, busy }: Props) {
   return <>
     {!p?.ensayo && p?.estado !== 'en_curso' && <div className="a-card">
       <h2>Examen extraordinario de los TIMOS</h2>
-      <p>Misión presencial 3: <b>{a.habilitada ? 'habilitada, los profesores la ven' : 'oculta'}</b></p>
+      <p>Misión presencial 2: <b>{a.habilitada ? 'habilitada, los profesores la ven' : 'oculta'}</b></p>
       {!a.habilitada && <p className="a-hint">Al habilitarla se abre la sala de espera y a cada profesor le llega un aviso. El examen no empieza hasta que lo inicies.</p>}
       <div className="a-btns">{a.habilitada ? <button className="abtn" disabled={busy} onClick={() => act({ accion: 'habilitar', valor: false }, 'Misión oculta.')}>Ocultar la misión</button>
         : <button className="abtn primary" disabled={busy} onClick={() => act({ accion: 'habilitar', valor: true }, 'Misión habilitada.')}>Habilitar la misión</button>}</div>

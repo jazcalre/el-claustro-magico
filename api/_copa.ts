@@ -49,9 +49,12 @@ export interface RunasRonda {
   id: string; tipo: 'oficial' | 'ensayo'; inicio_at: string; fin_at: string; cerrada_at: string | null; puntos: number;
   ganadora: Casa | null; gano_prof: string | null; gano_at: string | null;
 }
-/** Examen extraordinario de los TIMOS (13-timos.sql): la partida oficial ES la Prueba III del Torneo. */
+/** Examen extraordinario de los TIMOS (13-timos.sql): la partida oficial ES la Prueba II del Torneo. */
 export interface TimosCopa { habilitada_at: string | null; puntos: number; partida: { estado: string; casa_ganadora: Casa | null; puntos: number; confirmada_at: string | null; created_at: string } | null }
+/** Torneo de Quidditch (14-quidditch.sql): la partida oficial ES la Prueba III del Torneo. `jugada`: ya empezó una partida oficial. */
+export interface QuidditchCopa { habilitada_at: string | null; puntos: number; jugada: boolean; confirmada: { casa_ganadora: Casa | null; puntos: number; confirmada_at: string } | null }
 export interface Datos_ {
+  quidditch?: QuidditchCopa | null;
   timos?: TimosCopa | null;
   runas?: RunasCfg | null;
   cromos?: { cfg: CromosCfg; lista: Pick<Cromo, 'id' | 'nombre' | 'maldicion' | 'puntos' | 'prof' | 'reclamado_at'>[]; vistos: string[] } | null;
@@ -103,14 +106,20 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
   const tp = tc.error || !(tc.data as any)?.oficial_id ? null : await sb.from('timos_partidas').select('estado,casa_ganadora,puntos,confirmada_at,created_at').eq('id', (tc.data as any).oficial_id).maybeSingle();
   if (tp?.error) throw tp.error;
   const timos: TimosCopa | null = tc.error || !tc.data ? null : { habilitada_at: (tc.data as any).habilitada_at, puntos: (tc.data as any).puntos, partida: (tp?.data as any) || null };
+  // Y el Torneo de Quidditch (14-quidditch.sql), solo con sus partidas oficiales vigentes.
+  const qc = await sb.from('quidditch_config').select('habilitada_at,puntos').eq('id', 1).maybeSingle();
+  const qp = qc.error || !qc.data ? null : await sb.from('quidditch_partidas').select('casa_ganadora,puntos,confirmada_at').eq('tipo', 'oficial').in('estado', ['en_curso', 'finalizada']);
+  if (qp?.error) throw qp.error;
+  const quidditch: QuidditchCopa | null = !qp ? null : { ...(qc.data as any), jugada: !!qp.data?.length, confirmada: (qp.data || []).find((x: any) => x.confirmada_at) || null };
   const err = q.find(r => r.error)?.error;
   if (err) throw err;
   if (!q[0].data) throw new Error('copa_sin_configurar');
   return {
     cfg: q[0].data as Cfg, misiones: (q[1].data || []) as Mision[], entregas: (q[2].data || []) as Entrega[],
     votos: (q[3].data || []) as Voto[], likes: (q[4].data || []) as any, comentarios: (q[5].data || []) as any,
-    secretas: (q[6].data || []) as Secreta[], runas, timos,
-    presenciales: ((q[7].data || []) as Presencial[]).map(p => (runas && p.id === 'p1' ? pruebaRunas(p, runas, (ro?.data || null) as RunasRonda | null, Date.now()) : timos && p.id === 'p3' ? pruebaTimos(p, timos) : p)),
+    secretas: (q[6].data || []) as Secreta[], runas, timos, quidditch,
+    presenciales: ((q[7].data || []) as Presencial[]).map(p => (runas && p.id === 'p1' ? pruebaRunas(p, runas, (ro?.data || null) as RunasRonda | null, Date.now()) : timos && p.id === 'p3' ? pruebaTimos(p, timos) : quidditch && p.id === 'p2' ? pruebaQuidditch(p, quidditch) : p))
+      .map(p => ({ ...p, num: ORDEN_PRUEBAS[p.id] || p.num })).sort((a, b) => a.num - b.num),
     ajustes: (q[8].data || []) as Ajuste[], profs: (q[9].data || []) as ProfRow[],
     umbral: um.error ? null : (um.data as Umbral | null),
     buho: bu.error ? null : (bu.data as Buho | null),
@@ -118,6 +127,9 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
     defensa: dc.error || !dc.data ? null : { oficial_id: (dc.data as any).oficial_id, partidas: dp && !dp.error ? (dp.data || []) as PartidaMin[] : [] },
   };
 }
+
+/** Orden de la noche. Los identificadores no cambian (p2 sigue siendo Quidditch y p3 los TIMOS): así se conserva todo lo ya cargado. */
+const ORDEN_PRUEBAS: Record<string, number> = { p1: 1, p3: 2, p2: 3 };
 
 /* ── El misterio de las runas = Prueba I ── */
 export const rondaTerminada = (r: RunasRonda, now: number) => !!r.cerrada_at || now >= T(r.fin_at);
@@ -130,7 +142,7 @@ export function pruebaRunas(p: Presencial, cfg: RunasCfg, r: RunasRonda | null, 
   return { ...base, puntos, finalizada: fin, updated_at: r.gano_at || r.inicio_at };
 }
 
-/** Desde que el examen oficial empieza, puntos y cierre de la Prueba III salen de él: 10 a la casa ganadora al confirmar. */
+/** Desde que el examen oficial empieza, puntos y cierre de la Prueba II salen de él: 10 a la casa ganadora al confirmar. */
 export const timosEnJuego = (t: TimosCopa | null | undefined) => !!t?.partida && ['en_curso', 'finalizada'].includes(t.partida.estado);
 export function pruebaTimos(p: Presencial, t: TimosCopa): Presencial {
   const base = { ...p, descripcion: 'Un examen individual de seis materias, con preguntas contra reloj. El profesor con la mejor calificación gana la prueba para su casa.', maximo: t.puntos };
@@ -138,6 +150,15 @@ export function pruebaTimos(p: Presencial, t: TimosCopa): Presencial {
   if (!x || !timosEnJuego(t)) return base;
   const puntos = Object.fromEntries(CASAS.map(c => [c, !x.confirmada_at ? null : x.casa_ganadora === c ? x.puntos : 0])) as Record<Casa, number | null>;
   return { ...base, puntos, finalizada: !!x.confirmada_at, updated_at: x.confirmada_at || x.created_at };
+}
+
+/** Desde que empieza la partida oficial, puntos y cierre de la Prueba III salen de ella, al confirmar al ganador. */
+export function pruebaQuidditch(p: Presencial, q: QuidditchCopa): Presencial {
+  const base = { ...p, titulo: 'Torneo de Quidditch', descripcion: 'Cada profesor es un buscador: a la cuenta de cinco, todos persiguen Snitches doradas con su celular. Quien atrape más gana la prueba para su casa.', maximo: q.puntos };
+  if (!q.jugada) return base;
+  const c = q.confirmada;
+  const puntos = Object.fromEntries(CASAS.map(x => [x, !c ? null : c.casa_ganadora === x ? c.puntos : 0])) as Record<Casa, number | null>;
+  return { ...base, puntos, finalizada: !!c, updated_at: c?.confirmada_at || p.updated_at };
 }
 
 /* ── Estados ── */
@@ -410,6 +431,7 @@ export function vistaProfesor(d: Datos_, now: number, profId: string | undefined
   // Las pruebas con misión propia: hasta que la Dirección las habilita se ve solo el nombre (pedido de Jaz), ni consigna ni acceso.
   const mision: Record<string, { habilitada_at: string | null; marca: object } | undefined> = {
     p1: d.runas ? { habilitada_at: d.runas.habilitada_at, marca: { runas: true } } : undefined,
+    p2: d.quidditch ? { habilitada_at: d.quidditch.habilitada_at, marca: { quidditch: true } } : undefined,
     p3: d.timos ? { habilitada_at: d.timos.habilitada_at, marca: { timos: true } } : undefined,
   };
   const presenciales = d.presenciales.map(p => {

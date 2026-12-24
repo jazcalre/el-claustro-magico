@@ -197,8 +197,9 @@ function CopaHome({ v, me, profs, setOpen, onRules, onRunas, onTimos }: CopaProp
             <span className="ms-ico"><PruebaIcon name={p.icono} /></span>
             <div>
               <b>Prueba {ROMAN[p.num - 1]} · {p.titulo}</b>
-              {p.clasificada ? <p>La Dirección la habilitará durante la fiesta</p> : p.estado === 'bloqueada' ? <p>Se desbloquea el 25 de diciembre</p> : <><p>{p.descripcion}</p><p className="ms-state">{p.runas || p.timos ? `${p.maximo} puntos para la casa ganadora` : `Hasta ${p.maximo} puntos por casa`}</p></>}
+              {p.clasificada ? <p>La Dirección la habilitará durante la fiesta</p> : p.estado === 'bloqueada' ? <p>Se desbloquea el 25 de diciembre</p> : <><p>{p.descripcion}</p><p className="ms-state">{p.runas || p.timos || p.quidditch ? `${p.maximo} puntos para la casa ganadora` : `Hasta ${p.maximo} puntos por casa`}</p></>}
               {p.runas && onRunas && <button className="btn small primary" onClick={onRunas}>Abrir la misión</button>}
+              {p.quidditch && !v.simulado && <a className="btn small primary" href="/quidditch">Entrar al torneo</a>}
               {p.timos && onTimos && <button className="btn small primary" onClick={onTimos}>Abrir el examen</button>}
               {p.puntos && <p className="pres-pts">{ORDEN.map(h => <span key={h}><Gem house={h} size={12} /> {p.puntos![h] ?? '–'}</span>)}</p>}
             </div>
@@ -245,7 +246,7 @@ export function Reglamento({ onClose }: { onClose: () => void }) {
             <li>Los me gusta, los comentarios y las publicaciones del Diario no suman puntos.</li>
             <li>Las entregas quedan bajo custodia hasta que abre la votación: nadie las ve antes.</li>
             <li>La Dirección participa de forma honorífica: sus ejemplos no compiten.</li>
-            <li>El 25 de diciembre las puntuaciones quedan bajo custodia hasta la ceremonia de premiación, y se suman las tres pruebas presenciales (hasta 50 puntos por casa).</li>
+            <li>El 25 de diciembre las puntuaciones quedan bajo custodia hasta la ceremonia de premiación, y se suman las tres pruebas presenciales (hasta 30 puntos por casa).</li>
           </ul>
         </div>
       </div>

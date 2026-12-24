@@ -90,3 +90,5 @@ export const S = {
   pararAmbiente() { ambiente?.stop(); ambiente = null; },
 };
 export const vibrar = (p: number | number[]) => { try { navigator.vibrate?.(p); } catch { } };
+/** Piezas para los sonidos de otras experiencias (Torneo de Quidditch). */
+export { ok as hayAudio, osc, salida, soplo };
