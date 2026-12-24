@@ -272,6 +272,16 @@ export const commentPost = (code: string, id: string, texto: string, responde_a?
 export const deletePost = (id: string, code?: string) => api('POST', code, { accion: 'borrar', id }, '/api/diario');
 
 /* ── Google Fotos (solo admin) ── */
-export interface ArchivoGoogle { id: string; tipo: 'image' | 'video'; origen: 'diario' | 'mision' | 'secreta'; prof: string; titulo: string; t: number; original: boolean; error: string | null; src: string | null; estado: 'pendiente' | 'subida' | 'fuera' | 'error' | 'reservada' | 'excluida' }
+export interface ArchivoGoogle { id: string; tipo: 'image' | 'video'; origen: 'diario' | 'mision' | 'secreta'; prof: string; titulo: string; t: number; original: boolean; error: string | null; src: string | null; estado: 'pendiente' | 'subida' | 'fuera' | 'error' | 'excluida' }
 export interface EstadoGoogle { configurado: boolean; conectado: boolean; album: string; redirect: string; lee: boolean; problema: string | null; falta_sql?: boolean; enEspera: number; revisadoEn: string | null; sincronizadoEn: string | null; archivos: ArchivoGoogle[] }
-export const googleCall = (accion: 'estado' | 'url' | 'sincronizar' | 'desconectar' | 'excluir' | 'incluir' | 'reponer' | 'secretas', extra: Record<string, unknown> = {}) => api('POST', undefined, { accion, ...extra }, '/api/google');
+export const googleCall = (accion: 'estado' | 'url' | 'sincronizar' | 'desconectar' | 'excluir' | 'incluir' | 'reponer' | 'preparar' | 'sumar', extra: Record<string, unknown> = {}) => api('POST', undefined, { accion, ...extra }, '/api/google');
+/** Sube una foto o un video desde el panel, directo al álbum: copia liviana para «Recuerdos» y el original para Google. */
+export async function subirAlAlbum(blob: Blob, contentType: string, original?: Blob) {
+  const p = await googleCall('preparar', { contentType, original: !!original });
+  const aparte = subirOriginal(p.original, original);
+  const { error } = await sb!.storage.from('diario').uploadToSignedUrl(p.path, p.token, blob, { contentType });
+  if (error) throw new RemoteError(/size|large|exceed/i.test(error.message) ? 'video_grande' : error);
+  await aparte;
+  await googleCall('sumar', { path: p.path, contentType });
+}
+

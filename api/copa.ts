@@ -215,6 +215,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     if (error) throw error;
     const usados = new Set(mediaDe(v.datos));
     await borrarArchivos(sb, mediaDe(s.datos).filter(p => !usados.has(p)));
+    sincronizarLuego(sb);
     return ok();
   }
 

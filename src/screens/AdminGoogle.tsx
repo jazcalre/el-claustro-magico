@@ -1,6 +1,7 @@
 // Google Fotos: conexión, estado de la sincronización y archivos del álbum «El Claustro Mágico».
 import React, { useEffect, useRef, useState } from 'react';
-import { ArchivoGoogle, EstadoGoogle, GOOGLE_ERROR, googleCall } from '../remote';
+import { shrinkImage } from '../store';
+import { ArchivoGoogle, EstadoGoogle, GOOGLE_ERROR, googleCall, subirAlAlbum } from '../remote';
 
 const VUELTA: Record<string, { ok: boolean; t: string }> = {
   ok: { ok: true, t: 'Google Fotos conectado al álbum «El Claustro Mágico».' },
@@ -16,8 +17,8 @@ const VUELTA: Record<string, { ok: boolean; t: string }> = {
   'error-base': { ok: false, t: 'No se pudo guardar la conexión en Supabase. Puede faltar el permiso de la tabla google_conexion.' },
 };
 type E = ArchivoGoogle['estado'];
-const ESTADO: Record<E, string> = { subida: 'En el álbum', pendiente: 'Pendiente', error: 'Con error', fuera: 'Fuera del álbum', reservada: 'Misión secreta, sin sumar', excluida: 'Excluida' };
-const ORDEN: E[] = ['error', 'fuera', 'pendiente', 'reservada', 'subida', 'excluida'];
+const ESTADO: Record<E, string> = { subida: 'En el álbum', pendiente: 'Pendiente', error: 'Con error', fuera: 'Fuera del álbum', excluida: 'Excluida' };
+const ORDEN: E[] = ['error', 'fuera', 'pendiente', 'subida', 'excluida'];
 const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 const hora = (s: string) => new Date(s).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) + ' h';
 
@@ -27,7 +28,7 @@ export function AdminGoogle() {
   const [busy, setBusy] = useState('');
   const [ver, setVer] = useState<E>();
   const [conf, setConf] = useState('');
-  const vivo = useRef(true);
+  const vivo = useRef(true), elegir = useRef<HTMLInputElement>(null);
   const refresh = () => googleCall('estado').then(j => { if (vivo.current) setSt(j); }, (e: Error) => setMsg({ ok: false, t: e.message }));
   useEffect(() => {
     vivo.current = true; refresh();
@@ -65,6 +66,28 @@ export function AdminGoogle() {
   };
   const sincronizar = (reintentar = false) => hacer('Sincronizando…', () => correr(reintentar));
 
+  const subir = (files: File[]) => hacer('Preparando…', async () => {
+    const mal: string[] = []; let n = 0;
+    for (const [i, f] of files.entries()) {
+      setBusy(`Subiendo ${i + 1} de ${files.length}…`);
+      try {
+        const video = f.type.startsWith('video/') || /\.(mp4|mov|m4v)$/i.test(f.name), gif = f.type === 'image/gif';
+        if ((video && f.size > 48e6) || (gif && f.size > 48e6)) throw new Error('pesa más de 48 MB');
+        if (video) await subirAlAlbum(f, /quicktime/.test(f.type) || /\.mov$/i.test(f.name) ? 'video/quicktime' : 'video/mp4');
+        else if (gif) await subirAlAlbum(f, 'image/gif');
+        else {
+          let copia: Blob;
+          try { copia = await (await fetch(await shrinkImage(f, 1600))).blob(); } catch { throw new Error(/hei[cf]/i.test(f.type + f.name) ? 'el navegador no abre HEIC: pasala a JPG' : 'no se pudo leer'); }
+          await subirAlAlbum(copia, 'image/jpeg', f);
+        }
+        n++;
+      } catch (e: any) { mal.push(`${f.name} (${e.message.replace(/\.$/, '')})`); }
+    }
+    const r = n ? await correr() : undefined;
+    if (mal.length) return { ok: false, t: `${n ? `Se subieron ${n}. ` : ''}No se pudieron subir: ${mal.join('; ')}.` };
+    return r?.ok ? { ok: true, t: `Listo: ${cuantos(n, 'archivo subido', 'archivos subidos')} al álbum.` } : r;
+  });
+
   if (!st) return <section className="a-list"><div className="a-card"><h2>Google Fotos</h2>{msg ? <p className="error left" role="alert">{msg.t}</p> : <p className="info">Consultando…</p>}</div></section>;
   const n = Object.fromEntries(ORDEN.map(e => [e, st.archivos.filter(a => a.estado === e).length])) as Record<E, number>;
   const lista = ver ? st.archivos.filter(a => a.estado === ver) : [];
@@ -82,20 +105,18 @@ export function AdminGoogle() {
           </> : <>
             {st.falta_sql && <p className="error left" role="alert">Falta correr el SQL 16 (16-google-fotos.sql) en Supabase. Hasta entonces las fotos nuevas se publican en la web, pero no pasan al álbum.</p>}
             {st.problema && <p className="error left" role="alert">{GOOGLE_ERROR[st.problema] || GOOGLE_ERROR.google_error}</p>}
-            <p>Las fotos y los videos del Diario y de las misiones se suman solos al álbum <strong>{st.album}</strong>. Las entregas entran cuando abre su votación.</p>
+            <p>Las fotos y los videos del Diario y de las misiones se suman solos al álbum <strong>{st.album}</strong>. Las entregas entran cuando abre su votación; las misiones secretas, apenas se envían.</p>
             <div className="a-stats g-stats">{ORDEN.filter(e => n[e] || e === 'subida' || e === 'pendiente').map(e => (
               <button key={e} type="button" className={ver === e ? 'on' : ''} aria-pressed={ver === e} onClick={() => setVer(ver === e ? undefined : e)}><b>{n[e]}</b><span>{ESTADO[e]}</span></button>))}</div>
             {st.enEspera > 0 && <p className="a-hint">{cuantos(st.enEspera, 'archivo espera', 'archivos esperan')} a que abra la votación de su misión.</p>}
             <p role="status" className="a-hint">{busy || (st.sincronizadoEn ? `Última sincronización: ${hora(st.sincronizadoEn)}.` : 'Todavía no se sincronizó desde este panel.')}</p>
             <div className="a-btns">
               <button className="abtn primary" disabled={!!busy || st.falta_sql} onClick={() => sincronizar()}>Sincronizar ahora</button>
+              <button className="abtn" disabled={!!busy || st.falta_sql} onClick={() => elegir.current?.click()}>Subir fotos desde la computadora</button>
+              <input ref={elegir} type="file" accept="image/*,video/mp4,video/quicktime" multiple hidden onChange={e => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) subir(l); }} />
               {n.error > 0 && <button className="abtn" disabled={!!busy} onClick={() => sincronizar(true)}>Reintentar los que fallaron ({n.error})</button>}
               {n.fuera > 0 && <button className="abtn" disabled={!!busy} onClick={() => hacer('Volviendo a sumar…', async () => { const r = await googleCall('reponer'); return { ok: true, t: `Se volvieron a sumar ${r.repuestas}.` }; })}>Volver a sumar los que faltan ({n.fuera})</button>}
             </div>
-            {n.reservada > 0 && (conf === 'secretas' ? <div className="a-confirm"><span>Se van a ver en el álbum y en «Recuerdos del Claustro». ¿Sumarlas?</span>
-              <button className="abtn small primary" onClick={() => hacer('Sumando…', async () => { await googleCall('secretas'); return correr(); })}>Sí, sumarlas</button>
-              <button className="abtn small" onClick={() => setConf('')}>No</button></div>
-              : <p className="a-hint">Hay {cuantos(n.reservada, 'archivo', 'archivos')} de misiones secretas sin sumar, porque solo los conocen su autor y vos. <button className="abtn small" disabled={!!busy} onClick={() => setConf('secretas')}>Sumar las misiones secretas</button></p>)}
           </>}
       </div>
 
@@ -109,14 +130,14 @@ export function AdminGoogle() {
             <div className="grow"><span>{a.titulo}</span>
               <small>{a.tipo === 'video' ? 'Video' : 'Foto'} · {hora(new Date(a.t).toISOString())}{a.original ? ' · Archivo original' : ''}</small>
               {a.error && <small className="g-error">{GOOGLE_ERROR[a.error] || GOOGLE_ERROR.google_error}</small>}</div>
-            {a.estado === 'excluida' || a.estado === 'reservada' ? <button className="abtn small" disabled={!!busy} onClick={() => hacer('Sumando…', async () => { await googleCall('incluir', { id: a.id }); return correr(); })}>Sumar</button>
+            {a.estado === 'excluida' ? <button className="abtn small" disabled={!!busy} onClick={() => hacer('Sumando…', async () => { await googleCall('incluir', { id: a.id }); return correr(); })}>Sumar</button>
               : <button className="abtn small" disabled={!!busy} onClick={() => hacer('Excluyendo…', async () => { await googleCall('excluir', { id: a.id }); return { ok: true, t: 'Excluida del álbum y de «Recuerdos». Su publicación sigue igual.' }; })}>Excluir</button>}
           </li>))}</ul>
       </div>}
 
       {st.conectado && <div className="a-card">
         <h3>Conexión</h3>
-        {st.lee ? <p className="a-hint">La app compara con el álbum real{st.revisadoEn ? ` (última lectura: ${hora(st.revisadoEn)})` : ''}. Google solo le muestra lo que ella subió: las fotos que agregues a mano en Google Fotos no aparecen en «Recuerdos».</p>
+        {st.lee ? <p className="a-hint">La app compara con el álbum real{st.revisadoEn ? ` (última lectura: ${hora(st.revisadoEn)})` : ''}. Google solo le muestra lo que ella subió: las fotos que agregues a mano en Google Fotos no aparecen en «Recuerdos». Subilas con «Subir fotos desde la computadora».</p>
           : <p className="a-hint">Opcional: esta conexión es anterior al permiso de lectura. Si volvés a conectar, la app también detecta las fotos que saques a mano del álbum. Se usa el mismo álbum, no se crea otro.</p>}
         <div className="a-btns">
           <button className="abtn" disabled={!!busy} onClick={conectar}>Volver a conectar</button>

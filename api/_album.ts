@@ -2,6 +2,7 @@
 // Van las fotos y videos del Diario y de las misiones. No van cromos, avatares, imágenes de los juegos, entregas anuladas
 // ni archivos que no pertenezcan a una publicación o una entrega.
 // La tabla google_fotos (16-google-fotos.sql) lleva una fila por archivo; publicaciones, entregas y votos solo se leen.
+import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { waitUntil } from '@vercel/functions';
 import { addToAlbum, Conexion, connection, GoogleError, idsEnAlbum, putInAlbum, removeFromAlbum } from './_google.js';
@@ -15,6 +16,8 @@ const MAX_INTENTOS = 4;
 const COLGADA_MS = 3 * 60e3;          // una subida que quedó por la mitad se retoma después de este tiempo
 const REVISAR_MS = 10 * 60e3;
 const ORIGINALES = 'originales';
+/** Lo que la Dirección sube desde el panel: va al álbum sin ser una publicación. */
+const DIRECTAS = 'diario/album/';
 export const sinTabla = (e: any) => /does not exist|schema cache|Could not find/i.test(String(e?.message));
 const partes = (ruta: string) => { const i = ruta.indexOf('/'); return { bucket: ruta.slice(0, i), path: ruta.slice(i + 1) }; };
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/heic': 'heic', 'image/heif': 'heic', 'image/avif': 'avif' };
@@ -43,6 +46,9 @@ export async function descubrir(sb: SupabaseClient, now = Date.now()): Promise<{
     sb.from('profesores').select('id,name,honorario'),
   ]);
   for (const r of [pu, en, mi, se, pr]) if (r.error) throw r.error;
+  // Registradas cuando las secretas todavía esperaban esa decisión.
+  const rs = await sb.from('google_fotos').update({ estado: 'pendiente' }).eq('estado', 'reservada');
+  if (rs.error) throw rs.error;
   const ya = await leerArchivos(sb);
   const nombre = new Map(((pr.data || []) as any[]).map(p => [p.id, p.name as string]));
   const anfitriona = ((pr.data || []) as any[]).find(p => p.honorario)?.id || null;
@@ -68,13 +74,13 @@ export async function descubrir(sb: SupabaseClient, now = Date.now()): Promise<{
     }
   }
   for (const m of misiones.values()) if (m.activa && now >= Date.parse(m.vote_open_at)) for (const f of Object.values(m.ejemplo || {})) sumar('copa', f, { origen: 'mision', prof: anfitriona, titulo: `La Dirección · Misión ${m.num}: ${m.titulo}`, creada_at: m.unlock_at, estado: 'pendiente' });
-  // Las misiones secretas solo las conocen su autor y la Dirección: no se suman hasta que ella lo decida.
-  for (const s of (se.data || []) as any[]) for (const f of Object.values(s.datos || {})) sumar('copa', f, { origen: 'secreta', prof: s.prof, titulo: `${nombre.get(s.prof) || ''} · Misión secreta: ${s.operacion}`, creada_at: s.enviada_at || new Date(now).toISOString(), estado: 'reservada' });
+  // Las misiones secretas también van, por decisión de la Dirección.
+  for (const s of (se.data || []) as any[]) for (const f of Object.values(s.datos || {})) sumar('copa', f, { origen: 'secreta', prof: s.prof, titulo: `${nombre.get(s.prof) || ''} · Misión secreta: ${s.operacion}`, creada_at: s.enviada_at || new Date(now).toISOString(), estado: 'pendiente' });
 
   const conocidas = new Set(ya.map(a => a.ruta)), nuevas = [...van.values()].filter(v => !conocidas.has(v.ruta));
   if (nuevas.length) { const { error } = await sb.from('google_fotos').upsert(nuevas, { onConflict: 'ruta', ignoreDuplicates: true }); if (error) throw error; }
   // Nunca se toca lo que ya subió: sacar algo del álbum es siempre una acción explícita.
-  const huerfanas = ya.filter(a => !a.google_id && ['pendiente', 'error', 'reservada'].includes(a.estado) && (!van.has(a.ruta) || anuladas.has(a.ruta)));
+  const huerfanas = ya.filter(a => !a.google_id && !a.ruta.startsWith(DIRECTAS) && ['pendiente', 'error'].includes(a.estado) && (!van.has(a.ruta) || anuladas.has(a.ruta)));
   for (const h of huerfanas) { const { error } = await sb.from('google_fotos').delete().eq('id', h.id).eq('estado', h.estado); if (error) throw error; }
   return { enEspera };
 }
@@ -205,6 +211,23 @@ export async function olvidar(sb: SupabaseClient, bucket: string, paths: string[
   } catch (e: any) { console.error('google quitar', e?.message || e); }   // queda marcado: la próxima sincronización lo saca
 }
 
+/* ── Subidas directas de la Dirección ── */
+const DIRECTOS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
+export async function prepararDirecta(sb: SupabaseClient, contentType: string, original: boolean) {
+  const ext = DIRECTOS[contentType];
+  if (!ext) return null;
+  const path = `album/${randomUUID()}.${ext}`;
+  const { data, error } = await sb.storage.from('diario').createSignedUploadUrl(path);
+  if (error) throw error;
+  return { path, token: data.token, original: original ? await permisoOriginal(sb, `diario/${path}`) : null };
+}
+export async function registrarDirecta(sb: SupabaseClient, path: string, contentType: string): Promise<boolean> {
+  if (!/^album\/[0-9a-f-]{36}\.(jpg|gif|mp4|mov)$/.test(path) || !DIRECTOS[contentType]) return false;
+  const { error } = await sb.from('google_fotos').upsert([{ ruta: `diario/${path}`, origen: 'diario', tipo: contentType.startsWith('video/') ? 'video' : 'image', mime: contentType, titulo: 'La Dirección · El Claustro Mágico', creada_at: new Date().toISOString() }], { onConflict: 'ruta', ignoreDuplicates: true });
+  if (error) throw error;
+  return true;
+}
+
 /* ── Decisiones de la Dirección sobre un archivo ── */
 export async function decidir(sb: SupabaseClient, orden: 'excluir' | 'incluir', id: string): Promise<string | null> {
   const l = await leerArchivos(sb), a = l.find(x => x.id === id);
@@ -237,10 +260,6 @@ export async function reponer(sb: SupabaseClient) {
   await putInAlbum(c, [...new Set(l.map(a => a.google_id!))]);
   for (const a of l) await guardar(sb, a.id, { en_album: true, subida_at: new Date().toISOString() });
   return l.length;
-}
-export async function sumarSecretas(sb: SupabaseClient) {
-  const { error } = await sb.from('google_fotos').update({ estado: 'pendiente' }).eq('estado', 'reservada');
-  if (error) throw error;
 }
 
 /** Permiso para que el navegador suba también el original. Sin el SQL 16 no hay dónde: va solo la copia de la web. */

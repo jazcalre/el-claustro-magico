@@ -3,12 +3,13 @@
 //  POST { accion: 'url' }          → link para autorizar en Google.
 //  GET  ?code=…&state=…            → vuelta de Google: guarda el permiso, siempre sobre el mismo álbum.
 //  POST { accion: 'sincronizar', reintentar? } → sube lo que falte. Trabaja unos 35 s por pedido: el panel repite hasta terminar.
-//  POST { accion: 'excluir' | 'incluir', id }  → saca o suma un archivo. { accion: 'reponer' | 'secretas' } → en grupo.
+//  POST { accion: 'excluir' | 'incluir', id }  → saca o suma un archivo. { accion: 'reponer' } → los que ya no están en el álbum.
+//  POST { accion: 'preparar' | 'sumar' }       → fotos y videos que la Dirección sube desde el panel.
 //  POST { accion: 'desconectar' }  → olvida el permiso, pero recuerda cuál es el álbum.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 import { ALBUM_TITLE, authUrl, checkState, connection, elegirAlbum, exchangeCode, GoogleError, googleConfigured, redirectUri } from './_google.js';
-import { decidir, descubrir, firmarRutas, leerArchivos, reintentar, reponer, sincronizar, sinTabla, sumarSecretas } from './_album.js';
+import { decidir, descubrir, firmarRutas, leerArchivos, prepararDirecta, registrarDirecta, reintentar, reponer, sincronizar, sinTabla } from './_album.js';
 
 const bad = (error: string) => ({ status: 400, json: { error } });
 
@@ -50,7 +51,8 @@ export async function handlePost(sb: SupabaseClient, headers: Record<string, any
       if (body.reintentar) await reintentar(sb);
       return { status: 200, json: await sincronizar(sb, { revisar: true }) };
     }
-    if (accion === 'secretas') { await sumarSecretas(sb); return { status: 200, json: { ok: true } }; }
+    if (accion === 'preparar') { const p = await prepararDirecta(sb, String(body.contentType), !!body.original); return p ? { status: 200, json: p } : bad('tipo_archivo'); }
+    if (accion === 'sumar') return await registrarDirecta(sb, String(body.path || ''), String(body.contentType)) ? { status: 200, json: { ok: true } } : bad('tipo_archivo');
     if (accion === 'reponer') { const n = await reponer(sb); return n === null ? bad('google_desconectado') : { status: 200, json: { ok: true, repuestas: n } }; }
     if (accion === 'excluir' || accion === 'incluir') { const err = await decidir(sb, accion, String(body.id || '')); return err ? bad(err) : { status: 200, json: { ok: true } }; }
   } catch (e) {
