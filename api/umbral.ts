@@ -9,7 +9,7 @@
 import { randomInt } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
-import { bonosUmbral, cargar, CASAS, Casa, Datos_, movimientos, totales, Umbral } from './_copa.js';
+import { bonosUmbral, cargar, cargarVista, CASAS, Casa, Datos_, movimientos, olvidarVista, totales, Umbral } from './_copa.js';
 
 export const RULETA_MS = 14000;   // lo que dura la animación; después todos ven la revelación
 const T = (s: string | null | undefined) => (s ? Date.parse(s) : NaN);
@@ -68,6 +68,7 @@ async function guardar(sb: SupabaseClient, row: Partial<Umbral>, accion: string,
   if (donde) q = donde(q);
   const { data, error } = await q.select('id');
   if (error) throw error;
+  olvidarVista();
   if (!data || !data.length) return false;
   await sb.from('copa_log').insert({ accion: 'umbral_' + accion, detalle: detalle ?? row });
   return true;
@@ -77,7 +78,8 @@ const bad = (error: string, status = 400) => ({ status, json: { error } });
 
 export async function handle(sb: SupabaseClient, method: string, headers: Record<string, any>, body: any, query: Record<string, any> = {}, now = Date.now()) {
   const who = await whoIs(sb, headers);
-  const d = await cargar(sb);
+  if (!who.admin && !who.profId && !query.k) return bad('credencial', 401);
+  const d = await (method === 'GET' ? cargarVista(sb) : cargar(sb));
   if (!d.umbral) return bad('umbral_sin_configurar', 503);
   const u = d.umbral;
   const proyector = !!query.k && String(query.k) === d.cfg.proyector_clave;

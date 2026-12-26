@@ -17,7 +17,13 @@ export function UmbralControl({ profs }: { profs: Prof[] }) {
     try { setA(await umbralAdmin()); setErr(''); }
     catch (e: any) { setErr(e.message); }
   };
-  useEffect(() => { load(); const i = setInterval(load, 2000); return () => clearInterval(i); }, []);
+  useEffect(() => {
+    // Una consulta a la vez, y solo con la pestaña a la vista.
+    let vivo = true, t = 0;
+    const ciclo = async () => { if (document.visibilityState === 'visible') await load(); if (vivo) t = window.setTimeout(ciclo, 2000); };
+    ciclo();
+    return () => { vivo = false; clearTimeout(t); };
+  }, []);
   useEffect(() => { if (ok) { const t = setTimeout(() => setOk(''), 4000); return () => clearTimeout(t); } }, [ok]);
   const act = async (body: any, msg: string) => {
     setBusy(true); setConf(undefined);

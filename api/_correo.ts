@@ -11,7 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
 import { clean } from './_lib.js';
-import { cargar, comunicados, compiten, Datos_ } from './_copa.js';
+import { cargar, cargarVista, comunicados, compiten, Datos_ } from './_copa.js';
 
 export type TipoNotif = 'comentario' | 'respuesta' | 'reaccion' | 'publicacion' | 'mision' | 'votacion' | 'comunicado' | 'presencial';
 export interface NotifIn {
@@ -165,7 +165,7 @@ export async function sincronizar(sb: SupabaseClient, now = Date.now(), forzar =
     if (!forzar && cfg.sync_at && now - T(cfg.sync_at) < 30e3) return 0;
     await sb.from('notif_config').update({ sync_at: new Date(now).toISOString() }).eq('id', 1);
     let d: Datos_;
-    try { d = await cargar(sb); } catch { return 0; }   // la Copa todavía no está instalada
+    try { d = await (forzar ? cargar(sb) : cargarVista(sb)); } catch { return 0; }   // la Copa todavía no está instalada
     const desde = T(cfg.desde);
     const ev = eventosSistema(d, now).filter(e => e.t >= desde && e.t <= now);
     if (!ev.length) return 0;

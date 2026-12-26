@@ -4,6 +4,7 @@
 // así no hay duplicados por recargas, reintentos o ediciones.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ganadorFinal, PartidaMin } from './_defensa.js';
+import { sinRespuesta } from './_lib.js';
 
 export const CASAS = ['gryffindor', 'hufflepuff', 'slytherin', 'ravenclaw'] as const;
 export type Casa = typeof CASAS[number];
@@ -69,6 +70,23 @@ export interface Datos_ {
 const T = (s: string | null | undefined) => (s ? Date.parse(s) : NaN);
 export const puntosDe = (m: Mision) => Object.assign({ entrega: 10, voto: 5, recibido: 2, gana: 5 }, m.puntos || {});
 
+/**
+ * Igual que `cargar`, para las consultas periódicas de muchas pantallas a la vez: cada carga son unas 20 consultas a la
+ * base, así que las que llegan juntas comparten una sola y el resultado sirve 2 s. Nunca usarla para guardar algo.
+ */
+const MEMORIA_MS = Number(process.env.CLAUSTRO_MEMORIA_MS ?? 2000);
+let memoria: { d: Promise<Datos_>; hasta: number } | null = null;
+export async function cargarVista(sb: SupabaseClient): Promise<Datos_> {
+  if (!memoria || Date.now() >= memoria.hasta) {
+    const m = { d: cargar(sb), hasta: Infinity };
+    memoria = m;
+    m.d.then(() => { m.hasta = Date.now() + MEMORIA_MS; }, () => { if (memoria === m) memoria = null; });
+  }
+  return structuredClone(await memoria.d);
+}
+/** Después de guardar: la próxima consulta vuelve a leer la base. */
+export const olvidarVista = () => { memoria = null; };
+
 export async function cargar(sb: SupabaseClient): Promise<Datos_> {
   const q = await Promise.all([
     sb.from('copa_config').select('*').eq('id', 1).maybeSingle(),
@@ -111,6 +129,9 @@ export async function cargar(sb: SupabaseClient): Promise<Datos_> {
   const qp = qc.error || !qc.data ? null : await sb.from('quidditch_partidas').select('casa_ganadora,puntos,confirmada_at').eq('tipo', 'oficial').in('estado', ['en_curso', 'finalizada']);
   if (qp?.error) throw qp.error;
   const quidditch: QuidditchCopa | null = !qp ? null : { ...(qc.data as any), jugada: !!qp.data?.length, confirmada: (qp.data || []).find((x: any) => x.confirmada_at) || null };
+  // Que falte una tabla opcional está bien; que la base no conteste, no: sin este corte se calcularían puntos incompletos.
+  const caida = [um, bu, dc, dp, kc, kl, kv, rc, tc, qc].find(r => sinRespuesta(r?.error))?.error;
+  if (caida) throw caida;
   const err = q.find(r => r.error)?.error;
   if (err) throw err;
   if (!q[0].data) throw new Error('copa_sin_configurar');

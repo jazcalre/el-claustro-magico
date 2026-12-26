@@ -4,11 +4,27 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 export const clean = (v?: string) => (v || '').replace(/[^\x21-\x7E]/g, '');
 export type Who = { admin?: boolean; profId?: string };
 
+/**
+ * Corte para las lecturas de la base: si no responde, se falla rápido en vez de dejar la función colgada 60 s sumando
+ * más consultas a una base ya saturada. Las escrituras no se cortan (no se sabría si llegaron a guardarse).
+ */
+const LECTURA_MS = 8000;
+export const conCorte: typeof fetch = (input, init) => {
+  const url = String(input instanceof Request ? input.url : input), m = (init?.method || 'GET').toUpperCase();
+  if ((m !== 'GET' && m !== 'HEAD') || !url.includes('/rest/v1/')) return fetch(input, init);
+  // Con abort() y no AbortSignal.timeout(): supabase-js reintenta 3 veces los TimeoutError, y acá se quiere soltar la base.
+  const corte = new AbortController(), t = setTimeout(() => corte.abort(), LECTURA_MS);
+  (t as any).unref?.();
+  return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, corte.signal]) : corte.signal });
+};
+/** La base no contestó o está saturada (no es que falte una tabla opcional). */
+export const sinRespuesta = (e: any) => !!e && (!e.code || /^(08|53|57|PGRST00)/.test(String(e.code)));
+
 export function makeClient(): SupabaseClient {
   const url = clean(process.env.SUPABASE_URL) || clean(process.env.VITE_SUPABASE_URL);
   const key = clean(process.env.SUPABASE_SECRET_KEY);
   if (!url || !key) throw new Error('config');
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: conCorte } });
 }
 
 /** Quién llama: la administradora (sesión de Supabase) o un invitado (código personal). */

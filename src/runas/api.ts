@@ -73,7 +73,8 @@ export function useRunas(code?: string, casa?: HouseId) {
   const ms = v?.visible ? 3000 : 15000;
   useEffect(() => { refrescar(); }, [code, casa]);
   useEffect(() => {
-    const f = () => { if (document.visibilityState === 'visible') refrescar(); };
+    let en = false;   // de a una: si la base está lenta, las consultas no se acumulan
+    const f = async () => { if (en || document.visibilityState !== 'visible') return; en = true; try { await refrescar(); } finally { en = false; } };
     const i = setInterval(f, ms);
     document.addEventListener('visibilitychange', f);
     return () => { clearInterval(i); document.removeEventListener('visibilitychange', f); };
