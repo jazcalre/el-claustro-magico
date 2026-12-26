@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 import { olvidar, permisoOriginal, sincronizarLuego } from './_album.js';
-import { cargar, comunicados } from './_copa.js';
+import { cargarVista, comunicados } from './_copa.js';
 import { notificar, retirar } from './_correo.js';
 
 const BUCKET = 'diario';
@@ -45,7 +45,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
     }
     // Comunicados oficiales del Ministerio (Copa de las Casas): salen de las fechas, no se guardan como publicaciones.
     let oficiales: ReturnType<typeof comunicados> = [];
-    try { oficiales = comunicados(await cargar(sb), Date.now()); } catch { /* la Copa todavía no está instalada */ }
+    try { oficiales = comunicados(await cargarVista(sb), Date.now()); } catch { /* la Copa todavía no está instalada */ }
     return {
       status: 200, json: {
         vence: Date.now() + TTL * 1000, oficiales,

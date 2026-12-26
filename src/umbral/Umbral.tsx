@@ -91,26 +91,30 @@ function UmbralReal() {
   const profs = useProfes(code);
   const reduce = sysReduce() || userReduce();
 
+  const [fallas, setFallas] = useState(0);   // seguidas: sin respuesta se vuelve a intentar solo, cada vez más espaciado
   const cargar = async () => {
     try {
       const j = await umbralGet(code, (k ? `?k=${encodeURIComponent(k)}` : '') + (primera.current ? '' : (k ? '&' : '?') + 'poll=1'));
       primera.current = false;
       if (j.server_now) setOff(j.server_now - Date.now());
-      setV(j); setErr(undefined);
+      setV(j); setErr(undefined); setFallas(0);
     } catch (e: any) {
-      if (e instanceof UmbralError && e.code !== 'sin_conexion') setErr(e.code);
-      // sin conexión: queda la última escena
+      const code = e instanceof UmbralError ? e.code : 'sin_conexion';
+      // Sin conexión o con el servidor saturado queda la última escena; si todavía no hay ninguna, se avisa.
+      if (code === 'credencial' || code === 'umbral_sin_configurar') setErr(code);
+      else { if (!primera.current) setErr(undefined); else if (code !== 'sin_conexion') setErr(code); setFallas(n => n + 1); }
     }
   };
   useEffect(() => { cargar(); }, []);
   // Antes de la hora alcanza con mirar cada tanto; durante la ceremonia, cada 2 segundos.
   useEffect(() => {
+    if (fallas) { const t = setTimeout(cargar, Math.min(20e3, 2000 * 2 ** fallas) * (0.75 + Math.random() / 2)); return () => clearTimeout(t); }
     if (!v) return;
     const falta = v.abre_at - (Date.now() + off);
     const ms = v.fase === 'bloqueada' ? Math.max(1000, Math.min(60e3, falta + 500)) : v.fase === 'finalizada' ? 20e3 : 2000;
     const t = setTimeout(cargar, ms);
     return () => clearTimeout(t);
-  }, [v]);
+  }, [v, fallas]);
 
   const decidir = async (_pid: string, d: Decision) => {
     setAviso(undefined);

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
 import {
-  CASAS, Campo, Casa, cargar, campeon, compiten, conteo, estadoDe, firmar, mediaDe, movimientos, secretasAbiertas, totales, validar, vistaProfesor, timosEnJuego,
+  CASAS, Campo, Casa, cargar, cargarVista, campeon, compiten, conteo, estadoDe, firmar, mediaDe, movimientos, olvidarVista, secretasAbiertas, totales, validar, vistaProfesor, timosEnJuego,
 } from './_copa.js';
 import { notificar, retirar } from './_correo.js';
 import { olvidar, permisoOriginal, sincronizarLuego } from './_album.js';
@@ -87,7 +87,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
       return ok(await firmar(sb, { ...vistaProfesor(d, t, String(query.como || '') || undefined), simulado: true }));
     }
     if (who.admin && query.admin) return ok(await vistaAdmin(sb, now));
-    const d = await cargar(sb);
+    const d = await cargarVista(sb);
     return ok(await firmar(sb, vistaProfesor(d, now, who.profId)));
   }
   if (method !== 'POST') return { status: 405, json: { error: 'metodo' } };
@@ -372,6 +372,7 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const out = await handle(makeClient(), req.method, req.headers || {}, parseBody(req), req.query || {});
+    if (req.method !== 'GET') olvidarVista();
     res.status(out.status).json(out.json);
   } catch (e: any) {
     console.error('copa', e?.message || e);

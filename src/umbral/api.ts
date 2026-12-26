@@ -52,7 +52,7 @@ async function headers(code?: string) {
 }
 async function call(method: 'GET' | 'POST', code?: string, body?: unknown, query = '') {
   let res: Response;
-  try { res = await fetch('/api/umbral' + query, { method, headers: await headers(code), body: body ? JSON.stringify(body) : undefined }); }
+  try { res = await fetch('/api/umbral' + query, { method, headers: await headers(code), body: body ? JSON.stringify(body) : undefined, signal: method === 'GET' ? AbortSignal.timeout?.(12000) : undefined }); }
   catch { throw new UmbralError('sin_conexion'); }
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new UmbralError(j.error || String(res.status));

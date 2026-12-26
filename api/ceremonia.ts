@@ -9,7 +9,7 @@
 //  POST (solo Dirección)         → { accion: 'escena' | 'sonido' | 'recuerdos' | 'distincion' | 'distinciones_guardar' | 'ensayo', version?, … }
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { errorCode, makeClient, parseBody, whoIs } from './_lib.js';
-import { campeon, cargar, Cfg, movimientos, ProfRow, totales } from './_copa.js';
+import { campeon, cargar, cargarVista, Cfg, movimientos, ProfRow, totales } from './_copa.js';
 import { sincronizar, sincronizarLuego, sinTabla } from './_album.js';
 import { handleTimos } from './_timos.js';
 import {
@@ -66,7 +66,7 @@ export async function handle(sb: SupabaseClient, method: string, headers: Record
       if (muestra) { const ps = await profesores(), x = casasEnsayo(e, ps); casas = x.casas; if (escena === 'campeon') camp = { ...x.campeon, nombres: x.campeon.profes.map(id => ps.find(p => p.id === id)!.name) }; }
       if (completo) extra = { distinciones: await lista(), pruebas: { listas: 3, total: 3 } };
     } else if (muestra || completo) {
-      const [d, r] = await Promise.all([cargar(sb), completo ? leerResultados(sb) : null]);
+      const [d, r] = await Promise.all([admin ? cargar(sb) : cargarVista(sb), completo ? leerResultados(sb) : null]);
       if (muestra) casas = totales(movimientos(d, now)).casas;
       if (escena === 'campeon') { const x = cfg.resultado?.campeon || campeon(d, casas); camp = { ...x, nombres: x.profes.map((id: string) => d.profs.find(p => p.id === id)?.name).filter(Boolean) }; }
       if (completo) extra = {
